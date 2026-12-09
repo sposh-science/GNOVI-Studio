@@ -38,9 +38,11 @@ from gnovi_plot.gui.widgets.analysis_result_view import resolve_live_xy
 from gnovi_plot.gui.widgets.analysis_section import AnalysisSection, eligible_analysis_series
 from gnovi_plot.gui.widgets.collapsible_section import CollapsibleSection
 from gnovi_plot.gui.widgets.cv_analysis_section import CVAnalysisSection
+from gnovi_plot.gui.widgets.raman_analysis_section import RamanAnalysisSection
 from gnovi_plot.gui.widgets.scroll_safe_controls import ScrollSafeComboBox, ScrollSafeSpinBox
 from gnovi_plot.gui.widgets.xrd_analysis_section import XRDAnalysisSection
 from gnovi_plot.modules.electrochemistry.results import CVCycleAnalysisResult
+from gnovi_plot.modules.raman.results import RamanAnalysisResult
 from gnovi_plot.modules.xrd.fitting import XRDPeakFitResult
 from gnovi_plot.modules.xrd.results import XRDAnalysisResult
 from gnovi_plot.plotting.figure import GnoviFigure
@@ -49,6 +51,7 @@ from gnovi_plot.plotting.series import PlotSeries
 _TOOL_CURVE_FITTING = "Curve Fitting"
 _TOOL_XRD = "XRD Peak Analysis"
 _TOOL_CV = "Cyclic Voltammetry"
+_TOOL_RAMAN = "Raman Peak Analysis"
 
 
 @dataclass(frozen=True)
@@ -185,6 +188,17 @@ class AnalysisPanel(QWidget):
     cv_manual_peak_mode_changed = Signal(bool)
     cv_status_message = Signal(str)
 
+    # Raman-only -- exact siblings of the cv_* signals above (see
+    # `gui.widgets.raman_analysis_section.RamanAnalysisSection`): an in-
+    # place edit to the current RamanAnalysisResult (manual peak add/
+    # remove/enable) -> dirty + redisplay, never a new history entry; the
+    # Raman peak-marker/preview overlay may have changed; the next canvas
+    # click should add a manual peak seed; a status string.
+    raman_result_updated = Signal(AnalysisResult)
+    raman_overlay_changed = Signal()
+    raman_manual_peak_mode_changed = Signal(bool)
+    raman_status_message = Signal(str)
+
     def __init__(self, figure: GnoviFigure, dataset_manager: DatasetManager, parent=None):
         super().__init__(parent)
         self._figure = figure
@@ -232,6 +246,9 @@ class AnalysisPanel(QWidget):
 
         self.cv_section_widget = CVAnalysisSection(figure, dataset_manager)
         self.cv_section = CollapsibleSection("Cyclic Voltammetry", self.cv_section_widget)
+
+        self.raman_section_widget = RamanAnalysisSection(figure, dataset_manager)
+        self.raman_section = CollapsibleSection("Raman Peak Analysis", self.raman_section_widget)
 
         self.source_label = QLabel("Source series")
         self.source_combo = ScrollSafeComboBox()
@@ -301,13 +318,16 @@ class AnalysisPanel(QWidget):
 
         self.fit_section = CollapsibleSection("Curve Fitting", fit_group)
 
-        # Current entries only -- GENERAL/DIFFRACTION/ELECTROCHEMISTRY.
-        # SPECTROSCOPY/Raman and ELECTRICAL & DIELECTRIC/I-V join this list
-        # only once their real AnalysisSections exist (see Issue #63).
+        # Current entries only -- GENERAL/DIFFRACTION/ELECTROCHEMISTRY/
+        # SPECTROSCOPY. SPECTROSCOPY is appended after ELECTROCHEMISTRY so
+        # every earlier entry keeps its position (see Issue #75); ELECTRICAL
+        # & DIELECTRIC/I-V joins this list only once its real
+        # AnalysisSection exists (see Issue #63).
         self._tool_registry: list[_ToolEntry] = [
             _ToolEntry(_TOOL_CURVE_FITTING, "GENERAL", self.fit_section, None),
             _ToolEntry(_TOOL_XRD, "DIFFRACTION", self.xrd_section, self.xrd_section_widget),
             _ToolEntry(_TOOL_CV, "ELECTROCHEMISTRY", self.cv_section, self.cv_section_widget),
+            _ToolEntry(_TOOL_RAMAN, "SPECTROSCOPY", self.raman_section, self.raman_section_widget),
         ]
         self._populate_tool_combo()
 
@@ -341,6 +361,7 @@ class AnalysisPanel(QWidget):
         workflow_layout.addWidget(self.fit_section)
         workflow_layout.addWidget(self.xrd_section)
         workflow_layout.addWidget(self.cv_section)
+        workflow_layout.addWidget(self.raman_section)
         workflow_layout.addWidget(self.history_section)
         workflow_layout.addStretch(1)
 
@@ -378,6 +399,13 @@ class AnalysisPanel(QWidget):
         self.cv_section_widget.overlay_changed.connect(self.cv_overlay_changed.emit)
         self.cv_section_widget.manual_peak_mode_changed.connect(self.cv_manual_peak_mode_changed.emit)
         self.cv_section_widget.status_message.connect(self.cv_status_message.emit)
+
+        self.raman_section_widget.analysis_result_ready.connect(self.analysis_result_ready.emit)
+        self.raman_section_widget.add_to_plot_requested.connect(self.add_to_plot_requested.emit)
+        self.raman_section_widget.result_updated.connect(self.raman_result_updated.emit)
+        self.raman_section_widget.overlay_changed.connect(self.raman_overlay_changed.emit)
+        self.raman_section_widget.manual_peak_mode_changed.connect(self.raman_manual_peak_mode_changed.emit)
+        self.raman_section_widget.status_message.connect(self.raman_status_message.emit)
 
         self._update_model_controls()
         self._update_tool_visibility()
@@ -419,6 +447,7 @@ class AnalysisPanel(QWidget):
             entry.section.setVisible(entry.label == tool)
         is_xrd = tool == _TOOL_XRD
         is_cv = tool == _TOOL_CV
+        is_raman = tool == _TOOL_RAMAN
         # Switching away from a tool while its "Add Peak" was armed must not
         # leave it armed with its own controls now hidden -- a subsequent
         # canvas click would otherwise still be consumed as a manual-peak
@@ -428,11 +457,15 @@ class AnalysisPanel(QWidget):
             self.xrd_section_widget.disarm_manual_peak_mode()
         if not is_cv:
             self.cv_section_widget.disarm_manual_peak_mode()
-        # The CV cycle/sweep overlay and the XRD fit overlay are only shown
-        # while their own tool is current (see `cv_overlay_payload` /
-        # `xrd_fit_overlay`) -- ask MainWindow to redraw so they appear/
-        # clear immediately on a tool switch, not just on the next figure
-        # re-render.
+        if not is_raman:
+            self.raman_section_widget.disarm_manual_peak_mode()
+        # The CV cycle/sweep overlay, the XRD fit overlay and the Raman
+        # peak/preview overlay are only shown while their own tool is
+        # current (see `cv_overlay_payload` / `xrd_fit_overlay` /
+        # `raman_overlay_active`) -- ask MainWindow to redraw so they
+        # appear/clear immediately on a tool switch, not just on the next
+        # figure re-render. Raman shares the XRD canvas overlay slot, so
+        # `xrd_overlay_changed` covers both.
         self.cv_overlay_changed.emit()
         self.xrd_overlay_changed.emit()
 
@@ -465,6 +498,12 @@ class AnalysisPanel(QWidget):
         panel switch must not carry a CV "Add Peak" arm to the next panel."""
         self.cv_section_widget.disarm_manual_peak_mode()
 
+    def disarm_raman_manual_peak_mode(self) -> None:
+        """The Raman sibling of `disarm_xrd_manual_peak_mode` -- an
+        active-panel switch must not carry a Raman "Add Peak" arm to the
+        next panel."""
+        self.raman_section_widget.disarm_manual_peak_mode()
+
     def _on_cv_result_updated(self, result: AnalysisResult) -> None:
         """An in-place edit to the current CVCycleAnalysisResult -- same
         object already in history; MainWindow re-displays it and marks the
@@ -490,6 +529,38 @@ class AnalysisPanel(QWidget):
 
     def cv_set_selected_peak_rows(self, rows: list[int]) -> None:
         self.cv_section_widget.set_selected_peak_rows(rows)
+
+    # --- Raman proxies for MainWindow (mirror the xrd_*/cv_* proxies) ----
+
+    def raman_overlay_active(self) -> bool:
+        """True while Raman Peak Analysis is the selected Analysis Tool.
+        Raman draws through the same peak-marker/preview canvas overlay as
+        XRD (`PlotCanvas.set_analysis_overlay`), which holds one overlay at
+        a time -- MainWindow draws Raman's overlay instead of XRD's exactly
+        while this is True, and XRD's (unchanged) otherwise, so neither
+        tool's markers ever overwrite or linger under the other."""
+        return self.tool_combo.currentText() == _TOOL_RAMAN
+
+    def raman_overlay_points(self):
+        """Raman peak markers -- only while Raman is the selected tool, so
+        a Raman result never leaves stray markers under another tool."""
+        if not self.raman_overlay_active():
+            return None
+        return self.raman_section_widget.overlay_points()
+
+    def raman_preview_curve(self):
+        """The transient Raman background/smoothing preview -- only while
+        Raman is the selected tool (see `raman_overlay_points`)."""
+        if not self.raman_overlay_active():
+            return None
+        return self.raman_section_widget.preview_curve()
+
+    # No raman_is_manual_peak_mode/raman_add_manual_peak proxies: manual
+    # canvas clicks reach the Raman section through MainWindow's generic
+    # `active_section()` dispatch (see Issue #62).
+
+    def raman_set_selected_peak_rows(self, rows: list[int]) -> None:
+        self.raman_section_widget.set_selected_peak_rows(rows)
 
     def _on_xrd_result_updated(self, result: AnalysisResult) -> None:
         """An in-place edit to the current XRDAnalysisResult (manual peak
@@ -543,6 +614,7 @@ class AnalysisPanel(QWidget):
         self._invalidate_pending_fit()  # also refreshes Add/Remove button state
         self.xrd_section_widget.set_figure(figure)
         self.cv_section_widget.set_figure(figure)
+        self.raman_section_widget.set_figure(figure)
         self.refresh()
 
     def set_manager(self, dataset_manager: DatasetManager) -> None:
@@ -552,6 +624,7 @@ class AnalysisPanel(QWidget):
         self._manager = dataset_manager
         self.xrd_section_widget.set_manager(dataset_manager)
         self.cv_section_widget.set_manager(dataset_manager)
+        self.raman_section_widget.set_manager(dataset_manager)
 
     def refresh(self) -> None:
         """Rebuild the source-series list from the active panel's current
@@ -561,6 +634,7 @@ class AnalysisPanel(QWidget):
         self.active_panel_label.refresh(self._figure)
         self.xrd_section_widget.refresh()
         self.cv_section_widget.refresh()
+        self.raman_section_widget.refresh()
 
         previous_id = self.source_combo.currentData()
         eligible = eligible_analysis_series(self._figure)
@@ -848,10 +922,13 @@ class AnalysisPanel(QWidget):
             )
         self.xrd_section_widget.load_fit_result(current if is_xrd_fit else None)
         self.cv_section_widget.load_result(current if isinstance(current, CVCycleAnalysisResult) else None)
+        self.raman_section_widget.load_result(current if isinstance(current, RamanAnalysisResult) else None)
         if isinstance(current, (XRDAnalysisResult, XRDPeakFitResult)):
             self.tool_combo.setCurrentText(_TOOL_XRD)
         elif isinstance(current, CVCycleAnalysisResult):
             self.tool_combo.setCurrentText(_TOOL_CV)
+        elif isinstance(current, RamanAnalysisResult):
+            self.tool_combo.setCurrentText(_TOOL_RAMAN)
         elif isinstance(current, FitResult):
             self.tool_combo.setCurrentText(_TOOL_CURVE_FITTING)
 

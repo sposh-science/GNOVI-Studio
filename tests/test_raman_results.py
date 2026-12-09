@@ -71,15 +71,77 @@ def test_summary_and_details_are_human_readable():
     assert not any(label.startswith("Peak 1") or label.startswith("Peak 2") for label in labels)
 
 
-def test_details_does_not_assume_a_preprocessing_shape():
-    # This milestone has no preprocessing GUI yet (see the module
-    # docstring) -- details() must not reference a "preprocessing" key
-    # that nothing produces yet, unlike XRDAnalysisResult.details(),
-    # which co-evolved with its own Background/Smoothing controls.
-    result = _build(parameters={})
-    labels = [row[0] for row in result.details()]
-    assert "Background" not in labels
-    assert "Smoothing" not in labels
+def _details_dict(result: RamanAnalysisResult) -> dict[str, str]:
+    return dict(result.details())
+
+
+def test_details_shows_no_preprocessing_as_none_off_raw():
+    result = _build(
+        parameters={
+            "detection": {"prominence": 100.0},
+            "detection_input": "raw",
+            "preprocessing": {"background": None, "smoothing": None},
+        }
+    )
+    details = _details_dict(result)
+    assert details["Background"] == "None"
+    assert details["Smoothing"] == "Off"
+    assert details["Detection input"] == "Raw"
+
+
+def test_details_shows_recorded_arpls_and_smoothing_settings():
+    # Issue #75: the Results view must show exactly how the spectrum was
+    # processed before detection -- the recorded settings, not just "On".
+    result = _build(
+        parameters={
+            "detection": {"prominence": 100.0},
+            "detection_input": "smoothed_background_corrected",
+            "preprocessing": {
+                "background": {"method": "arpls", "lam": 5e4, "max_iter": 50, "tol": 1e-3},
+                "smoothing": {"window_length": 11, "polyorder": 3},
+            },
+        }
+    )
+    details = _details_dict(result)
+    assert details["Background"] == "arPLS (λ = 5e+04, max iterations = 50, tolerance = 0.001)"
+    assert details["Smoothing"] == "Savitzky–Golay (window 11, order 3)"
+    assert details["Detection input"] == "Smoothed background-corrected"
+
+
+def test_details_shows_recorded_polynomial_degree():
+    result = _build(
+        parameters={
+            "detection_input": "background_corrected",
+            "preprocessing": {
+                "background": {"method": "polynomial", "degree": 3, "baseline_indices": [0, 5, 9]},
+                "smoothing": None,
+            },
+        }
+    )
+    details = _details_dict(result)
+    assert details["Background"] == "Polynomial (degree 3)"
+    assert details["Detection input"] == "Background-corrected"
+
+
+def test_details_never_guesses_provenance_that_was_not_recorded():
+    # A result with no recorded preprocessing/detection input (an older
+    # or hand-built one) shows "—", never an assumed "None"/"Raw".
+    details = _details_dict(_build(parameters={}))
+    assert details["Background"] == "—"
+    assert details["Smoothing"] == "—"
+    assert details["Detection input"] == "—"
+
+
+def test_details_is_display_only_and_leaves_parameters_unchanged():
+    parameters = {
+        "detection": {"prominence": 100.0},
+        "detection_input": "smoothed_raw",
+        "preprocessing": {"background": None, "smoothing": {"window_length": 7, "polyorder": 2}},
+    }
+    result = _build(parameters=copy.deepcopy(parameters))
+    result.details()
+    assert result.parameters == parameters
+    assert result.to_dict()["parameters"] == parameters
 
 
 def test_details_row_count_does_not_scale_with_peak_count():

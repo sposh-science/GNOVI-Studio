@@ -13,13 +13,15 @@ equivalent of XRD radiation/wavelength or Bragg's-law d-spacing -- Raman
 shift is already reported directly in cm^-1 by the instrument, with no
 per-measurement calibration constant this result needs to carry.
 
-`AnalysisResult.parameters` (inherited) is this milestone's only
-provenance surface for detection settings (e.g. `{"detection":
-{"prominence": ..., "distance": ...}}`). Preprocessing provenance
-(baseline/smoothing) is deliberately NOT assumed or hard-coded into
-`details()` here -- that GUI/preprocessing state doesn't exist yet (see
-Issue #73); baking in an assumed `parameters["preprocessing"]` shape now
-would invent GUI state ahead of the GUI that actually produces it.
+`AnalysisResult.parameters` (inherited) is the only provenance surface:
+`RamanAnalysisSection` (Issue #73) records `{"detection": {"prominence",
+"distance", "height", "width"}, "detection_input": "raw" |
+"background_corrected" | "smoothed_raw" | "smoothed_background_corrected",
+"preprocessing": {"background": {"method", ...} | None, "smoothing":
+{"window_length", "polyorder"} | None}}`. `details()` only DISPLAYS what
+was recorded there (see Issue #75) -- it never changes the schema, and
+a key that was never recorded (an older or hand-built result) is shown
+as "—" rather than guessed.
 """
 
 from __future__ import annotations
@@ -49,6 +51,49 @@ PEAK_TABLE_COLUMNS = [
     "Origin",
     "Enabled",
 ]
+
+
+# Display strings for the recorded `parameters["detection_input"]` --
+# the same labels `RamanAnalysisSection`'s own detection-input combo shows
+# (this module is GUI-free, so they are repeated here rather than
+# imported, mirroring `modules.xrd.results._BACKGROUND_METHOD_LABELS`).
+_DETECTION_INPUT_LABELS = {
+    "raw": "Raw",
+    "background_corrected": "Background-corrected",
+    "smoothed_raw": "Smoothed raw",
+    "smoothed_background_corrected": "Smoothed background-corrected",
+}
+
+_NOT_RECORDED = "—"
+
+
+def _format_background(background: dict | None) -> str:
+    """The recorded baseline correction, with the settings needed to
+    reproduce it -- `"None"` when detection used no baseline correction."""
+    if not background:
+        return "None"
+    method = background.get("method")
+    if method == "arpls":
+        settings = [
+            f"λ = {_format_optional_number(background.get('lam'))}",
+            f"max iterations = {_format_optional_number(background.get('max_iter'))}",
+            f"tolerance = {_format_optional_number(background.get('tol'))}",
+        ]
+        return f"arPLS ({', '.join(settings)})"
+    if method == "polynomial":
+        return f"Polynomial (degree {_format_optional_number(background.get('degree'))})"
+    return str(method) if method else _NOT_RECORDED
+
+
+def _format_smoothing(smoothing: dict | None) -> str:
+    """The recorded Savitzky-Golay smoothing -- `"Off"` when detection
+    used no smoothing."""
+    if not smoothing:
+        return "Off"
+    return (
+        f"Savitzky–Golay (window {_format_optional_number(smoothing.get('window_length'))}, "
+        f"order {_format_optional_number(smoothing.get('polyorder'))})"
+    )
 
 
 def _format_optional_number(value: float | int | None) -> str:
@@ -91,16 +136,34 @@ class RamanAnalysisResult(AnalysisResult):
         `detail_table()` below, rendered in a bounded, internally-
         scrolling table, never here).
 
-        Deliberately reports only detection settings (`parameters
-        ["detection"]`) -- this milestone has no preprocessing GUI yet
-        (see the module docstring), so no background/smoothing rows are
-        assumed here the way XRD's own `details()` does."""
+        Reports the recorded background correction, smoothing and
+        detection input alongside the detection settings, so the Results
+        view shows exactly how the spectrum was processed before peaks
+        were detected (see the module docstring for the recorded shape).
+        Display only: nothing here is recomputed, and a provenance key
+        the result never recorded is shown as "—", never assumed."""
         enabled = sum(1 for p in self.peaks if p.enabled)
         detection = self.parameters.get("detection") or {}
+        if "preprocessing" in self.parameters:
+            preprocessing = self.parameters.get("preprocessing") or {}
+            background = _format_background(preprocessing.get("background"))
+            smoothing = _format_smoothing(preprocessing.get("smoothing"))
+        else:
+            background = smoothing = _NOT_RECORDED
+        detection_input = self.parameters.get("detection_input")
+        if detection_input is None:
+            detection_input_text = _NOT_RECORDED
+        else:
+            detection_input_text = _DETECTION_INPUT_LABELS.get(
+                detection_input, str(detection_input).replace("_", " ").capitalize()
+            )
 
         return [
             ("Peak candidates", str(len(self.peaks))),
             ("Enabled", str(enabled)),
+            ("Background", background),
+            ("Smoothing", smoothing),
+            ("Detection input", detection_input_text),
             ("Prominence", _format_optional_number(detection.get("prominence"))),
             ("Minimum separation", _format_optional_number(detection.get("distance"))),
         ]
