@@ -520,6 +520,101 @@ def test_manual_edits_emit_result_updated_not_a_new_history_entry(qapp):
     assert updated[0] is section.current_result()
 
 
+def _two_series_section():
+    """One 2D panel with two eligible XRD series (A, and a shifted B) and a
+    detection result for A -- so the source combo has a second series to
+    switch to (Issue #83)."""
+    figure = GnoviFigure()
+    ds_a = _synthetic_pattern_dataset(name="A", seed=7)
+    ds_b = _synthetic_pattern_dataset(name="B", seed=8)
+    series_a = PlotSeries.line(ds_a, "2theta", "intensity", label="A")
+    series_b = PlotSeries.line(ds_b, "2theta", "intensity", label="B")
+    figure.add_series(series_a)
+    figure.add_series(series_b)
+    section = XRDAnalysisSection(figure, DatasetManager())
+    section.radiation_combo.setCurrentIndex(section.radiation_combo.findData("cu_ka1"))
+    section.source_combo.setCurrentIndex(section.source_combo.findData(series_a.id))
+    section.prominence_spin.setValue(40.0)
+    section._on_find_peaks_clicked()
+    return figure, section, series_a, series_b
+
+
+def test_manual_peak_after_a_source_switch_starts_a_result_for_the_new_series(qapp):
+    """Issue #83: after switching the source series, a manual peak must not
+    be appended to the previous series' result -- that would record a peak
+    read off series B under series A's provenance."""
+    _figure, section, series_a, series_b = _two_series_section()
+    result_a = section.current_result()
+    peak_ids_a = [p.id for p in result_a.peaks]
+    ready, updated = [], []
+    section.analysis_result_ready.connect(ready.append)
+    section.result_updated.connect(updated.append)
+
+    section.source_combo.setCurrentIndex(section.source_combo.findData(series_b.id))
+    section.add_manual_peak(52.0, 77.0)
+
+    assert [p.id for p in result_a.peaks] == peak_ids_a  # A's result untouched
+    result_b = section.current_result()
+    assert result_b is not result_a
+    assert result_b.source_series_id == series_b.id
+    assert [p.origin for p in result_b.peaks] == ["manual"]
+    assert result_b.radiation == result_a.radiation
+    assert ready == [result_b]  # a new History entry, not an in-place edit of A
+    assert updated == []
+
+
+def test_manual_peak_on_the_same_series_still_edits_the_current_result_in_place(qapp):
+    _figure, section, series_a, _series_b = _two_series_section()
+    result_a = section.current_result()
+    n_peaks = len(result_a.peaks)
+    section.source_combo.setCurrentIndex(section.source_combo.findData(series_a.id))
+    section.add_manual_peak(52.0, 77.0)
+    assert section.current_result() is result_a
+    assert len(result_a.peaks) == n_peaks + 1
+
+
+def test_mainwindow_manual_click_after_a_source_switch_never_edits_the_other_series_result(qapp):
+    """Issue #83 through the real canvas-click dispatch."""
+
+    class _Click:
+        button = 1
+        dblclick = False
+
+        def __init__(self, inaxes, xdata, ydata):
+            self.inaxes, self.xdata, self.ydata = inaxes, xdata, ydata
+
+    window = MainWindow()
+    for ds in (_synthetic_pattern_dataset(name="A", seed=7), _synthetic_pattern_dataset(name="B", seed=8)):
+        window.dataset_manager.add(ds)
+        window.figure_model.active_panel.add_series(PlotSeries.line(ds, "2theta", "intensity", label=ds.name))
+    window._on_figure_content_changed()
+    window.analysis_panel.tool_combo.setCurrentText("XRD Peak Analysis")
+    xrd = window.analysis_panel.xrd_section_widget
+    xrd.radiation_combo.setCurrentIndex(xrd.radiation_combo.findData("cu_ka1"))
+    series_a, series_b = window.figure_model.active_panel.series
+    xrd.source_combo.setCurrentIndex(xrd.source_combo.findData(series_a.id))
+    xrd.prominence_spin.setValue(40.0)
+    xrd.find_peaks_button.click()
+    result_a = xrd.current_result()
+    peak_ids_a = [p.id for p in result_a.peaks]
+
+    xrd.source_combo.setCurrentIndex(xrd.source_combo.findData(series_b.id))
+    xrd.add_peak_button.setChecked(True)
+    axes = window.plot_canvas.axes_list[window.figure_model.active_panel_index]
+    window._on_canvas_click(_Click(axes, 52.0, 77.0))
+
+    assert [p.id for p in result_a.peaks] == peak_ids_a
+    panel_id = window.figure_model.active_panel.id
+    history = window._project.active_workbench.analysis_results
+    assert len(history.all(panel_id)) == 2
+    current = history.current(panel_id)
+    assert current is xrd.current_result()
+    assert current.source_series_id == series_b.id
+    assert [p.origin for p in current.peaks] == ["manual"]
+    window._set_dirty(False)
+    window.close()
+
+
 # --- Marker overlay / labels ------------------------------------------------
 
 
