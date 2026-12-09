@@ -114,7 +114,8 @@ def test_active_section_returns_the_widget_matching_the_selected_tool(qapp):
 
 
 def test_tool_combo_category_headings_are_disabled_and_non_selectable(qapp):
-    # Issue #63: GENERAL/DIFFRACTION/ELECTROCHEMISTRY are group headings,
+    # Issue #63/#75: GENERAL/DIFFRACTION/ELECTROCHEMISTRY/SPECTROSCOPY are
+    # group headings,
     # not selectable tools -- Qt's own item enabled/selectable flags on
     # the combo's default model, not a ScrollSafeComboBox change.
     from PySide6.QtCore import Qt
@@ -124,14 +125,14 @@ def test_tool_combo_category_headings_are_disabled_and_non_selectable(qapp):
     combo = panel.tool_combo
     model = combo.model()
 
-    heading_rows = [i for i in range(combo.count()) if combo.itemText(i) in ("GENERAL", "DIFFRACTION", "ELECTROCHEMISTRY")]
+    heading_rows = [i for i in range(combo.count()) if combo.itemText(i) in ("GENERAL", "DIFFRACTION", "ELECTROCHEMISTRY", "SPECTROSCOPY")]
     assert heading_rows  # sanity: headings actually exist
     for row in heading_rows:
         flags = model.item(row).flags()
         assert not (flags & Qt.ItemIsEnabled)
         assert not (flags & Qt.ItemIsSelectable)
 
-    tool_rows = [i for i in range(combo.count()) if combo.itemText(i) not in ("GENERAL", "DIFFRACTION", "ELECTROCHEMISTRY")]
+    tool_rows = [i for i in range(combo.count()) if combo.itemText(i) not in ("GENERAL", "DIFFRACTION", "ELECTROCHEMISTRY", "SPECTROSCOPY")]
     for row in tool_rows:
         flags = model.item(row).flags()
         assert flags & Qt.ItemIsEnabled

@@ -20,6 +20,7 @@ import pandas as pd
 # needs exactly one more import here, nothing else in this module.
 import gnovi_plot.analysis.fitting  # noqa: F401
 import gnovi_plot.modules.electrochemistry.results  # noqa: F401
+import gnovi_plot.modules.raman.results  # noqa: F401
 import gnovi_plot.modules.xrd.fitting  # noqa: F401
 import gnovi_plot.modules.xrd.results  # noqa: F401
 from gnovi_plot.core.app_info import __version__ as APP_VERSION
@@ -60,7 +61,8 @@ _logger = logging.getLogger("gnovi_plot")
 # CVCycleAnalysisResult (likewise, kind "cv_peaks" -- see
 # `modules.electrochemistry.results`), for XRDPeakFitResult (kind
 # "xrd_peak_fit" -- single-peak profile fitting, see `modules.xrd.
-# fitting`), or for the engine/engine_version/operation/parameters fields
+# fitting`), for RamanAnalysisResult (kind "raman_peaks" -- see
+# `modules.raman.results`), or for the engine/engine_version/operation/parameters fields
 # added to `AnalysisResult` itself: all are additive within the ALREADY
 # polymorphic, already-free-form `analysis_results` dict `Workbench.
 # to_dict()` writes (see `PanelResultHistory.to_dict`/`result_from_dict`).

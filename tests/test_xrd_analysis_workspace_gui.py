@@ -59,7 +59,7 @@ def _panel_with_series(figure: GnoviFigure, dataset: Dataset) -> PlotSeries:
 
 def test_analysis_tool_selector_offers_curve_fitting_and_xrd(qapp):
     # Issue #63: grouped by scientific domain -- category headings
-    # (GENERAL/DIFFRACTION/ELECTROCHEMISTRY) interleaved with the
+    # (GENERAL/DIFFRACTION/ELECTROCHEMISTRY/SPECTROSCOPY) interleaved with the
     # selectable tool labels.
     figure = GnoviFigure()
     panel = AnalysisPanel(figure, DatasetManager())
@@ -68,6 +68,7 @@ def test_analysis_tool_selector_offers_curve_fitting_and_xrd(qapp):
         "GENERAL", "Curve Fitting",
         "DIFFRACTION", "XRD Peak Analysis",
         "ELECTROCHEMISTRY", "Cyclic Voltammetry",
+        "SPECTROSCOPY", "Raman Peak Analysis",
     ]
 
 

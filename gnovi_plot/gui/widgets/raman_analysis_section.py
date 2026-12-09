@@ -907,9 +907,23 @@ class RamanAnalysisSection(AnalysisSection):
         exists yet for the active panel, starts a fresh (empty) result to
         hold it -- simpler than XRD's equivalent, which additionally
         requires a radiation selection first; Raman has no such
-        precondition."""
+        precondition.
+
+        A seed is only ever appended to the current result when that
+        result belongs to the currently selected source series. After the
+        researcher switches the source series, the current result still
+        describes the PREVIOUS series (it stays selectable in History), so
+        a click instead starts a fresh result for the newly selected
+        series -- appending it to the old result would record a peak read
+        off one series under another series' provenance (see Issue #75)."""
         self._set_manual_peak_mode(False)
         series = self._current_source_series()
+        if (
+            self._current_result is not None
+            and series is not None
+            and self._current_result.source_series_id != series.id
+        ):
+            self._current_result = None
         if self._current_result is None:
             if series is None:
                 QMessageBox.warning(self, "Raman Peak Analysis", "Select a plotted 2D series first.")

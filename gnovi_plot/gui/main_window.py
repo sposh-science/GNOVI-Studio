@@ -970,10 +970,15 @@ class MainWindow(QMainWindow):
         # themselves are unchanged).
         self.analysis_panel.xrd_result_updated.connect(self._on_active_result_updated)
         self.analysis_panel.cv_result_updated.connect(self._on_active_result_updated)
+        self.analysis_panel.raman_result_updated.connect(self._on_active_result_updated)
         self.analysis_panel.xrd_overlay_changed.connect(self._refresh_xrd_overlay)
         self.analysis_panel.xrd_status_message.connect(lambda msg: self.statusBar().showMessage(msg, 4000))
         self.analysis_panel.cv_overlay_changed.connect(self._refresh_cv_overlay)
         self.analysis_panel.cv_status_message.connect(lambda msg: self.statusBar().showMessage(msg, 4000))
+        # Raman shares the XRD peak-marker/preview canvas overlay -- see
+        # `_refresh_xrd_overlay`.
+        self.analysis_panel.raman_overlay_changed.connect(self._refresh_xrd_overlay)
+        self.analysis_panel.raman_status_message.connect(lambda msg: self.statusBar().showMessage(msg, 4000))
         # The detailed XRD / CV peak table lives in the bottom Results tab
         # now (too wide for the left drawer); its row selection drives the
         # left sidebar's Remove Selected / Enable-Disable actions. Both
@@ -983,6 +988,9 @@ class MainWindow(QMainWindow):
         )
         self.analysis_result_view.detail_selection_changed.connect(
             self.analysis_panel.cv_set_selected_peak_rows
+        )
+        self.analysis_result_view.detail_selection_changed.connect(
+            self.analysis_panel.raman_set_selected_peak_rows
         )
 
         self.workbench_tab_bar.workbench_selected.connect(self._on_workbench_tab_selected)
@@ -2125,6 +2133,7 @@ class MainWindow(QMainWindow):
         # `AnalysisPanel.disarm_xrd_manual_peak_mode`'s own docstring.
         self.analysis_panel.disarm_xrd_manual_peak_mode()
         self.analysis_panel.disarm_cv_manual_peak_mode()
+        self.analysis_panel.disarm_raman_manual_peak_mode()
         self._refresh_active_panel_context()
         self._sync_toolbar_panel_controls()
         self._sync_results_to_active_panel()
@@ -2226,7 +2235,21 @@ class MainWindow(QMainWindow):
         otherwise `ax.cla()` away any previous overlay silently) and
         whenever `AnalysisPanel.xrd_overlay_changed` fires on its own
         (peak edits, label-mode change, a fresh preview) without a full
-        figure re-render."""
+        figure re-render.
+
+        Also draws the Raman peak-marker/preview overlay, which shares this
+        same canvas overlay slot: while Raman Peak Analysis is the selected
+        tool (see `AnalysisPanel.raman_overlay_active`) Raman's markers and
+        preview are drawn instead of XRD's (Raman has no fit window or fit
+        curves); otherwise exactly the XRD overlay below is drawn, unchanged.
+        Also called whenever `AnalysisPanel.raman_overlay_changed` fires."""
+        if self.analysis_panel.raman_overlay_active():
+            self.plot_canvas.set_analysis_overlay(
+                self.figure_model,
+                peak_points=self.analysis_panel.raman_overlay_points(),
+                preview_xy=self.analysis_panel.raman_preview_curve(),
+            )
+            return
         fit_window, fit_curves = self.analysis_panel.xrd_fit_overlay()
         self.plot_canvas.set_analysis_overlay(
             self.figure_model,
