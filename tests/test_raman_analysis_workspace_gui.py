@@ -60,6 +60,73 @@ def _section_with_series(**kwargs):
     return figure, section, ds
 
 
+_SECTION_MODULE = "gnovi_plot.gui.widgets.raman_analysis_section"
+
+
+@pytest.fixture(autouse=True)
+def _fail_on_unexpected_modal_dialog(monkeypatch):
+    """A real `QMessageBox` static dialog is modal: under the offscreen Qt
+    platform nothing ever dismisses it, so an unexpected one blocks the
+    test run indefinitely, and pytest-timeout's default signal method
+    cannot interrupt Qt's modal event loop. This happened on the Debian CI
+    stack, which has no `pybaselines`. Record any such call instead, and
+    fail the test at teardown with the dialog's own text. A test that
+    *expects* a dialog monkeypatches the same attribute itself, which
+    overrides this recorder for that test."""
+    unexpected = []
+    for name in ("critical", "warning", "information", "question"):
+        monkeypatch.setattr(
+            f"{_SECTION_MODULE}.QMessageBox.{name}",
+            lambda *a, _name=name, **k: unexpected.append((_name, a[2] if len(a) > 2 else "")),
+        )
+    yield
+    if unexpected:
+        pytest.fail(f"unexpected modal QMessageBox dialog(s): {unexpected}")
+
+
+@pytest.fixture(params=["pybaselines", "stub"])
+def arpls_backend(request, monkeypatch):
+    """Run an arPLS GUI-wiring test against both baseline backends.
+
+    "pybaselines" uses the real `arpls_baseline`. It is skipped only where
+    that optional dependency is genuinely absent (e.g. the Debian
+    system-package CI stack). The algorithm's own numerical behavior is
+    covered separately in `test_xrd_preprocessing.py`.
+
+    "stub" replaces `arpls_baseline` inside the section module with a
+    recording fake that returns a `BaselineResult` of the real shape and
+    parameter keys (a straight line between the end points). It runs in
+    every environment, so the section's lambda forwarding and provenance
+    recording are always tested. Returns the list of recorded calls
+    (`None` for the real backend)."""
+    if request.param == "pybaselines":
+        if not xrd_preprocessing._PYBASELINES_AVAILABLE:
+            pytest.skip(
+                "requires the optional 'pybaselines' package (install the 'xrd' extra); "
+                "the 'stub' variant of this test still runs"
+            )
+        return None
+
+    calls = []
+
+    def fake_arpls_baseline(two_theta, intensity, *, lam=1e5, max_iter=50, tol=1e-3):
+        two_theta = np.asarray(two_theta, dtype=float)
+        intensity = np.asarray(intensity, dtype=float)
+        calls.append({"lam": lam, "n": len(intensity)})
+        baseline = np.interp(two_theta, [two_theta[0], two_theta[-1]], [intensity[0], intensity[-1]])
+        return xrd_preprocessing.BaselineResult(
+            two_theta=two_theta,
+            raw_intensity=intensity,
+            baseline=baseline,
+            corrected=intensity - baseline,
+            method="arpls",
+            parameters={"lam": lam, "max_iter": max_iter, "tol": tol},
+        )
+
+    monkeypatch.setattr(f"{_SECTION_MODULE}.arpls_baseline", fake_arpls_baseline)
+    return calls
+
+
 # --- construction / source selection -----------------------------------
 
 
@@ -125,13 +192,16 @@ def test_polynomial_baseline_preview_does_not_mutate_source_data(qapp):
     np.testing.assert_array_equal(ds.dataframe["intensity"].to_numpy(), raw_before)
 
 
-def test_arpls_baseline_preview_uses_the_configured_lambda(qapp):
-    _figure, section, _ds = _section_with_series(sloped_background=True)
+def test_arpls_baseline_preview_uses_the_configured_lambda(qapp, arpls_backend):
+    _figure, section, ds = _section_with_series(sloped_background=True)
     section.background_method_combo.setCurrentText("arPLS")
     section.arpls_lam_spin.setValue(5e4)
     section._on_preview_background_clicked()
     assert section._background_preview is not None
     assert section._background_preview.parameters["lam"] == 5e4
+    assert section.add_corrected_button.isEnabled()
+    if arpls_backend is not None:  # stub: the spin value is what was actually passed
+        assert arpls_backend == [{"lam": 5e4, "n": len(ds.dataframe)}]
 
 
 def test_arpls_unavailable_shows_a_raman_appropriate_message_not_a_crash(qapp, monkeypatch):
@@ -144,11 +214,13 @@ def test_arpls_unavailable_shows_a_raman_appropriate_message_not_a_crash(qapp, m
         lambda *a, **k: calls.append(a[2]),
     )
     section._on_preview_background_clicked()
-    assert calls and "pybaselines" in calls[0]
+    assert len(calls) == 1 and "pybaselines" in calls[0]
     # The message must not claim this is "XRD support" -- it's shown in a
     # Raman dialog (see the design audit's own §7 recommendation).
     assert "XRD support" not in calls[0]
     assert section._background_preview is None
+    assert not section.add_corrected_button.isEnabled()
+    assert "pybaselines" in section.background_status_label.text()
     # Everything else keeps working without pybaselines.
     section.background_method_combo.setCurrentText("Polynomial")
     section.baseline_points_edit.setText("0-30, 1970-1999")
@@ -275,11 +347,13 @@ def test_find_peaks_detects_against_the_resolved_detection_input(qapp, choice_te
 # --- provenance -----------------------------------------------------------
 
 
-def test_provenance_records_preprocessing_and_detection_settings(qapp):
+def test_provenance_records_preprocessing_and_detection_settings(qapp, arpls_backend):
     _figure, section, _ds = _section_with_series(sloped_background=True)
     section.background_method_combo.setCurrentText("arPLS")
     section.arpls_lam_spin.setValue(2e4)
     section._on_preview_background_clicked()
+    if arpls_backend is not None:  # stub: provenance must reflect the lambda actually used
+        assert [call["lam"] for call in arpls_backend] == [2e4]
     idx = section.detection_input_combo.findText("Background-corrected")
     section.detection_input_combo.setCurrentIndex(idx)
     section.prominence_spin.setValue(50.0)
