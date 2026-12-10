@@ -43,9 +43,18 @@ Run the tests relevant to your change locally before opening a PR:
 
 ```bash
 pip install -e ".[test,xrd]"
-pytest
+pytest tests/test_the_module_you_changed.py
 ```
 
+To run the complete suite, use several worker processes:
+
+```bash
+pytest -n auto
+```
+
+`-n auto` starts one worker per CPU, and each worker needs about
+0.5 GB of memory, so use a smaller count such as `-n 4` on a machine
+with little RAM. Plain `pytest` still runs everything in one process.
 (See `README.md` for the full setup.) You don't need to chase every
 possible local configuration — GitHub Actions runs the complete suite
 across Debian, Ubuntu, Fedora, and Windows on every pull request, and

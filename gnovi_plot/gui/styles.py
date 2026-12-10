@@ -56,6 +56,7 @@ stay separate, deliberately more saturated, alert colors).
 
 from __future__ import annotations
 
+import os
 import tempfile
 from pathlib import Path
 
@@ -147,7 +148,13 @@ def _ensure_spin_arrow_icon_files() -> None:
     before any `QApplication` exists (some tests call it directly, without
     a `qapp` fixture, to check the QSS text alone) -- it only ever
     formats the fixed path strings above into the template, regardless of
-    whether the files behind them exist yet."""
+    whether the files behind them exist yet.
+
+    The directory is shared by every GNOVI process on the machine (two
+    instances started together, or parallel test workers), so each file is
+    written under a per-process temporary name and then moved into place
+    with `os.replace`: another process never sees a half-written PNG, and
+    only a missing file is ever written, never one that already exists."""
     if (
         _SPIN_UP_ARROW_PATH.exists()
         and _SPIN_DOWN_ARROW_PATH.exists()
@@ -168,6 +175,8 @@ def _ensure_spin_arrow_icon_files() -> None:
         (_SPIN_UP_ARROW_DISABLED_PATH, up_points, _LIGHT_PALETTE["border"]),
         (_SPIN_DOWN_ARROW_DISABLED_PATH, down_points, _LIGHT_PALETTE["border"]),
     ):
+        if path.exists():
+            continue
         pixmap = QPixmap(12, 8)
         pixmap.fill(Qt.GlobalColor.transparent)
         painter = QPainter(pixmap)
@@ -176,7 +185,15 @@ def _ensure_spin_arrow_icon_files() -> None:
         painter.setBrush(QColor(color_hex))
         painter.drawPolygon(QPolygonF([QPointF(x, y) for x, y in points]))
         painter.end()
-        pixmap.save(str(path), "PNG")
+        tmp_path = path.with_name(f".{path.stem}.{os.getpid()}.tmp.png")
+        if not pixmap.save(str(tmp_path), "PNG"):
+            continue
+        try:
+            os.replace(tmp_path, path)
+        except OSError:
+            # Windows refuses to replace a file another process has open:
+            # that process already wrote an identical copy, so keep it.
+            tmp_path.unlink(missing_ok=True)
 
 _STYLESHEET_TEMPLATE = """
 /* 11pt, not the app's original 10pt -- a restrained +1pt readability pass
