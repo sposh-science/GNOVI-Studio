@@ -136,6 +136,16 @@ class PlotSeriesPanel(QWidget):
         self.series_list = QListWidget()
         self.move_up_button = QPushButton("Move Up")
         self.move_down_button = QPushButton("Move Down")
+        # Issue #66: reordering and stacking are deliberately separate, so a
+        # manually set Y offset is never overwritten by a move. The tooltips
+        # say so, and point to Auto-Stack for re-stacking in the new order.
+        _move_tip = (
+            "Changes this series' position in the list and the legend. "
+            "Y offsets are kept; click Auto-Stack Offsets to re-stack the "
+            "curves in the new order."
+        )
+        self.move_up_button.setToolTip(_move_tip)
+        self.move_down_button.setToolTip(_move_tip)
         self.remove_button = QPushButton("Remove Series")
         self.clear_button = QPushButton("Clear All")
 
@@ -260,6 +270,13 @@ class PlotSeriesPanel(QWidget):
         self.offset_step_spin.setMinimumWidth(80)  # see the matching note on `offset_spin` above
         self.auto_stack_button = QPushButton("Auto-Stack Offsets")
         self.reset_offsets_button = QPushButton("Reset Offsets")
+        self.auto_stack_button.setToolTip(
+            "Sets the Y offset of every line and scatter series from its "
+            "position in the series list: the first series stays at 0 "
+            "(bottom), and each later one is one offset step higher. "
+            "Replaces any offsets set by hand."
+        )
+        self.reset_offsets_button.setToolTip("Sets the Y offset of every line and scatter series back to 0.")
 
         stack_group = QGroupBox("Stacked / Offset Curves")
         stack_form = QFormLayout(stack_group)

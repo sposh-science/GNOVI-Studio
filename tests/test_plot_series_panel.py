@@ -153,6 +153,38 @@ def test_move_up_button_moves_the_selected_series(qapp):
     assert [s.id for s in figure.series] == [b.id, a.id, c.id]
 
 
+def test_move_keeps_offsets_and_auto_stack_restacks_in_the_new_order(qapp):
+    """Issue #66: a move never changes a Y offset (manual offsets stay);
+    Auto-Stack afterwards stacks in the new list order, first at 0."""
+    figure, (a, b, c) = _make_ordered_2d_figure(["a", "b", "c"])
+    panel = PlotSeriesPanel(figure)
+    panel.offset_step_spin.setValue(10.0)
+    panel.auto_stack_button.click()
+    assert [a.y_offset, b.y_offset, c.y_offset] == [0.0, 10.0, 20.0]
+    b.y_offset = 7.5  # set by hand
+
+    panel.series_list.setCurrentRow(2)  # c
+    panel.move_up_button.click()
+    panel.move_up_button.click()
+
+    assert [s.id for s in figure.series] == [c.id, a.id, b.id]
+    assert [a.y_offset, b.y_offset, c.y_offset] == [0.0, 7.5, 20.0]
+
+    panel.auto_stack_button.click()
+    assert [c.y_offset, a.y_offset, b.y_offset] == [0.0, 10.0, 20.0]
+
+
+def test_stacking_controls_explain_how_order_and_offsets_interact(qapp):
+    figure, _ = _make_ordered_2d_figure(["a", "b"])
+    panel = PlotSeriesPanel(figure)
+    for button in (panel.move_up_button, panel.move_down_button):
+        assert "Auto-Stack Offsets" in button.toolTip()
+        assert "offsets are kept" in button.toolTip()
+    assert "series list" in panel.auto_stack_button.toolTip()
+    assert "Replaces any offsets set by hand" in panel.auto_stack_button.toolTip()
+    assert panel.reset_offsets_button.toolTip()
+
+
 def test_move_down_button_moves_the_selected_series(qapp):
     figure, (a, b, c) = _make_ordered_2d_figure(["a", "b", "c"])
     panel = PlotSeriesPanel(figure)
