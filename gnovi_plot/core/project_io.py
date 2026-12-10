@@ -19,6 +19,7 @@ import pandas as pd
 # analysis-result kind this app currently ships. A future analysis tool
 # needs exactly one more import here, nothing else in this module.
 import gnovi_plot.analysis.fitting  # noqa: F401
+import gnovi_plot.modules.electrical.results  # noqa: F401
 import gnovi_plot.modules.electrochemistry.results  # noqa: F401
 import gnovi_plot.modules.raman.results  # noqa: F401
 import gnovi_plot.modules.xrd.fitting  # noqa: F401

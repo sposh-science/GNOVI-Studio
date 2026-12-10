@@ -194,7 +194,11 @@ Top-level packages under `gnovi_plot/`:
   voltammetry foundation (unit and sign-convention helpers, sweep/cycle
   segmentation, candidate peak detection, a local-linear baseline primitive,
   peak measurement, ΔEp/E½/couple-ratio metrics, charge integration, and the
-  `CVCycleAnalysisResult` persistence type). See "Analysis".
+  `CVCycleAnalysisResult` persistence type). `modules/electrical/` is the
+  linear-region I–V foundation (unit conversion to SI, ordinary and
+  through-origin least-squares fits over a voltage window, conductance and
+  two-terminal resistance with standard errors, sweep-direction checks, and
+  the `IVAnalysisResult` persistence type). See "Analysis".
 - **`export/`** — see "Export".
 - **`core/`** — `app_info.py` (single source of truth for `APP_NAME`, tagline,
   `__version__`, About text — kept in sync with `pyproject.toml` via
