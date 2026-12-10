@@ -40,6 +40,10 @@ tool rather than assembling one from scripts and notebooks each time.
 
 **Plotting & figures**
 - Multi-series plotting
+- Stacked/offset curves: Auto-Stack Offsets stacks line and scatter series
+  in series-list order (first series at the bottom). Move Up/Down changes
+  the list and legend order but keeps each curve's offset, so click
+  Auto-Stack Offsets again to re-stack in the new order
 - Multi-panel figures
 - 3D plotting with camera, grid, and legend controls for publication-ready figures
 - Workbenches for organizing related plots and datasets
