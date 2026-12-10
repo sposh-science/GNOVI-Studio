@@ -72,6 +72,23 @@ def _isolated_qsettings(tmp_path):
     yield
 
 
+def pytest_collection_finish(session):
+    """Freeze everything that exists once collection is done, so the
+    `gc.collect()` that `_drain_qt_between_tests` runs after every test
+    only scans objects created since.
+
+    By now every test module, and with them NumPy, SciPy, pandas,
+    Matplotlib, SymPy and PySide6, has been imported: about 200,000
+    long-lived tracked objects that a full collection would otherwise
+    walk again after each of the ~2,400 tests (~60-150 ms each, growing
+    over the run). They are module-level state that lives for the whole
+    session anyway. Collect first, so nothing that is already garbage
+    gets frozen. Each pytest-xdist worker runs this hook for itself.
+    """
+    gc.collect()
+    gc.freeze()
+
+
 @pytest.fixture(autouse=True)
 def _drain_qt_between_tests():
     """Keep asynchronous Qt/Matplotlib work from one test out of the next.
