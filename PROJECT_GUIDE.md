@@ -44,7 +44,8 @@ describes what is planned next.
   goes through SymPy, never raw `eval()`.
 - **pybaselines** — arPLS baseline correction in `modules/xrd/preprocessing.py`
   only. Optional (`xrd` extra), not a core dependency. See "Analysis".
-- **pytest** / **pytest-cov** — testing, with coverage collected in CI
+- **pytest** / **pytest-cov** / **pytest-xdist** — testing, with coverage
+  collected in CI and the suite run on parallel workers
 
 ## Architectural principles
 

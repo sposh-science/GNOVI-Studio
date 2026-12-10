@@ -132,13 +132,17 @@ jobs:
         if: needs.changes.outputs.matrix_required == 'true' && matrix.os == 'ubuntu-latest'
         run: sudo apt-get update && sudo apt-get install -y libegl1 libgl1 libxkbcommon0
 
+      # Every job runs the complete suite on 4 pytest-xdist workers, one
+      # per vCPU of a standard GitHub runner (each worker is a separate
+      # process with its own QApplication, and peaks at about 0.5 GB).
+      # Plain `pytest` without `-n` still runs serially.
       - name: Run tests (Ubuntu, with coverage)
         if: needs.changes.outputs.matrix_required == 'true' && matrix.os == 'ubuntu-latest'
-        run: pytest --cov=gnovi_plot --cov-report=term-missing --cov-report=xml
+        run: pytest -n 4 --cov=gnovi_plot --cov-report=term-missing --cov-report=xml
 
       - name: Run tests (Windows)
         if: needs.changes.outputs.matrix_required == 'true' && matrix.os == 'windows-latest'
-        run: pytest
+        run: pytest -n 4
 
       - name: Upload coverage to Codecov
         if: needs.changes.outputs.matrix_required == 'true' && matrix.os == 'ubuntu-latest'
@@ -184,7 +188,7 @@ jobs:
           "
 
       - name: Run tests (Fedora)
-        run: python3.12 -m pytest
+        run: python3.12 -m pytest -n 4
 
   test-debian:
     name: Linux — Debian System Stack
@@ -225,7 +229,7 @@ jobs:
       - name: Install GNOVI's dependencies from Debian (apt, no PyPI wheels)
         run: |
           apt-get install -y --no-install-recommends \
-            python3 python3-pytest python3-pytest-timeout \
+            python3 python3-pytest python3-pytest-timeout python3-pytest-xdist \
             python3-numpy python3-scipy python3-pandas python3-matplotlib \
             python3-sympy python3-pil \
             python3-pyside6.qtcore python3-pyside6.qtgui python3-pyside6.qtwidgets \
@@ -274,4 +278,4 @@ jobs:
         # under the offscreen platform) into a failure with a traceback
         # instead of letting it hang the job; `-rs` lists the skip reasons
         # (the pybaselines skips are part of what this job checks).
-        run: python3 -m pytest -q -rs --timeout=300
+        run: python3 -m pytest -n 4 -q -rs --timeout=300

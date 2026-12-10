@@ -137,8 +137,11 @@ The installation steps above include the `test` and `xrd` extras, which
 together provide everything the complete test suite needs. Run it with:
 
 ```bash
-pytest
+pytest -n auto
 ```
+
+This runs the tests in parallel worker processes (pytest-xdist); plain
+`pytest` runs them one at a time.
 
 ## Development Status
 

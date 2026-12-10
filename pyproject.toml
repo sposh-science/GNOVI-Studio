@@ -33,7 +33,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-test = ["pytest", "pytest-cov"]
+test = ["pytest", "pytest-cov", "pytest-xdist"]
 build = ["pyinstaller"]
 # arPLS baseline correction (gnovi_plot.modules.xrd.preprocessing.arpls_baseline)
 # only -- everything else in modules.xrd runs on the already-core NumPy/
