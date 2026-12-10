@@ -88,6 +88,44 @@ def test_ensure_spin_arrow_icon_files_generates_all_four_pngs(qapp):
         assert path.stat().st_size > 0
 
 
+def _redirect_spin_arrow_assets(monkeypatch, asset_dir):
+    from gnovi_plot.gui import styles
+
+    paths = {
+        "_SPIN_UP_ARROW_PATH": asset_dir / "spin_up_arrow.png",
+        "_SPIN_DOWN_ARROW_PATH": asset_dir / "spin_down_arrow.png",
+        "_SPIN_UP_ARROW_DISABLED_PATH": asset_dir / "spin_up_arrow_disabled.png",
+        "_SPIN_DOWN_ARROW_DISABLED_PATH": asset_dir / "spin_down_arrow_disabled.png",
+    }
+    monkeypatch.setattr(styles, "_SPIN_ARROW_ASSET_DIR", asset_dir)
+    for name, path in paths.items():
+        monkeypatch.setattr(styles, name, path)
+    return styles, list(paths.values())
+
+
+def test_spin_arrow_generation_leaves_no_temporary_files_behind(qapp, tmp_path, monkeypatch):
+    """The asset folder is shared between GNOVI processes (and parallel test
+    workers): files are written under a temporary name and moved into place,
+    and nothing but the four finished PNGs may remain afterwards."""
+    asset_dir = tmp_path / "assets"
+    styles, paths = _redirect_spin_arrow_assets(monkeypatch, asset_dir)
+    styles._ensure_spin_arrow_icon_files()
+    assert sorted(p.name for p in asset_dir.iterdir()) == sorted(p.name for p in paths)
+    assert all(p.stat().st_size > 0 for p in paths)
+
+
+def test_spin_arrow_generation_writes_only_the_missing_files(qapp, tmp_path, monkeypatch):
+    asset_dir = tmp_path / "assets"
+    styles, paths = _redirect_spin_arrow_assets(monkeypatch, asset_dir)
+    styles._ensure_spin_arrow_icon_files()
+    kept = paths[0]
+    kept.write_bytes(b"existing")  # stands in for another process's copy
+    paths[1].unlink()
+    styles._ensure_spin_arrow_icon_files()
+    assert kept.read_bytes() == b"existing"
+    assert paths[1].exists() and paths[1].stat().st_size > 0
+
+
 def test_apply_app_theme_sets_the_fixed_light_application_stylesheet(qapp: QApplication):
     apply_app_theme(qapp)
 
