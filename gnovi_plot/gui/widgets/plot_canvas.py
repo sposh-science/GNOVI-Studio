@@ -457,6 +457,8 @@ class PlotCanvas(FigureCanvasQTAgg):
         preview_xy: tuple | None,
         fit_window: tuple[float, float] | None = None,
         fit_curves: dict | None = None,
+        window_axis: str = "x",
+        window_marker: float | None = None,
     ) -> None:
         """Redraw the XRD peak-marker/label overlay (`peak_points`, each
         `(two_theta, intensity, label)`), the background/smoothing preview
@@ -476,6 +478,11 @@ class PlotCanvas(FigureCanvasQTAgg):
         them before any export/save), they carry no legend label, and they
         never become a `PlotSeries` or persisted figure content -- only an
         explicit "Add Fitted Curve to Plot" does that.
+
+        `window_axis="y"` draws `fit_window` as a horizontal band instead
+        (I–V Analysis with the voltage on the Y axis), and `window_marker`
+        draws a single line at one coordinate on that same axis (the first
+        bound of an in-progress two-click window pick).
 
         Resolves the target Axes itself rather than calling
         `active_axes()`: that method assumes `figure.active_panel_index`
@@ -513,7 +520,13 @@ class PlotCanvas(FigureCanvasQTAgg):
         self.clear_analysis_overlay()
         if isinstance(figure.active_panel, Panel3D):
             return
-        if not peak_points and preview_xy is None and fit_window is None and fit_curves is None:
+        if (
+            not peak_points
+            and preview_xy is None
+            and fit_window is None
+            and fit_curves is None
+            and window_marker is None
+        ):
             return
         if self.is_focused:
             ax = self.axes_list[0]
@@ -553,8 +566,14 @@ class PlotCanvas(FigureCanvasQTAgg):
 
         if fit_window is not None:
             lo, hi = fit_window
-            span = ax.axvspan(lo, hi, color=_FIT_SPAN_COLOR, alpha=_FIT_SPAN_ALPHA, zorder=0)
+            draw_span = ax.axhspan if window_axis == "y" else ax.axvspan
+            span = draw_span(lo, hi, color=_FIT_SPAN_COLOR, alpha=_FIT_SPAN_ALPHA, zorder=0)
             self._analysis_overlay_artists.append(span)
+
+        if window_marker is not None:
+            draw_line = ax.axhline if window_axis == "y" else ax.axvline
+            marker = draw_line(window_marker, color=_FIT_TOTAL_COLOR, linestyle="--", linewidth=1.0, zorder=1003)
+            self._analysis_overlay_artists.append(marker)
 
         if fit_curves is not None:
             baseline_xy = fit_curves.get("baseline_xy")

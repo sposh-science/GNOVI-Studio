@@ -811,6 +811,25 @@ classification, LSV/GCD/EIS, vendor import parsers
 (CHI/BioLogic/Gamry/PalmSens/VersaStudio) and ixdat integration,
 current-density normalization, and reference-electrode potential conversion.
 
+**I–V Analysis (GUI).** `gui/widgets/iv_analysis_section.py`'s
+`IVAnalysisSection` is the "I–V Analysis" tool under the ELECTRICAL heading. The
+researcher picks a 2D series, says whether the voltage is on X or Y, and sets the
+voltage and current units (preselected from a bracketed unit in the column name,
+e.g. "Current (mA)"). The fit can be limited to a voltage window, either typed
+exactly as V₁/V₂ or picked with two clicks on the graph. The pick uses the
+shared armed-click route (`is_manual_peak_mode`/`add_manual_peak`), so the same
+tool, panel, source, axis and Workbench changes disarm it. It also sets
+`AnalysisSection.yields_to_navigation`, so MainWindow leaves a click to
+Matplotlib while Pan or Zoom is active. Every **Run Fit** is a new History
+entry; selecting one restores its settings without refitting. Results and
+notes, including the sweep-combination warning, the negative-value guidance and
+unavailable uncertainties, come from `IVAnalysisResult.details()`. Residuals
+are plotted against voltage on either axis assignment
+(`AnalysisResult.residual_axis_labels`). The window band, the first pick
+marker and the fitted line share the XRD/Raman canvas overlay slot. **Add Fit
+Line to Plot** creates a derived dataset tagged with the result's `result_id`,
+toggled like Curve Fitting's fit curve.
+
 ### Data model: current limitation and future direction
 
 `Dataset` and every current series type are strictly tabular and column-based: a

@@ -65,6 +65,7 @@ def test_tool_selector_shows_cv_and_hides_the_others(qapp):
         "DIFFRACTION", "XRD Peak Analysis",
         "ELECTROCHEMISTRY", "Cyclic Voltammetry",
         "SPECTROSCOPY", "Raman Peak Analysis",
+        "ELECTRICAL", "I–V Analysis",
     ]
     assert panel.cv_section.isVisibleTo(panel)
     assert not panel.fit_section.isVisibleTo(panel)

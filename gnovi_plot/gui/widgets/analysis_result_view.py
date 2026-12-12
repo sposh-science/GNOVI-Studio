@@ -439,10 +439,11 @@ class AnalysisResultView(QWidget):
         residual_data = result.compute_residuals(x_arr, y_arr)
         if self._residual_window is None:
             self._residual_window = ResidualWindow(self)
+        x_label, y_label = result.residual_axis_labels()
         self._residual_window.show_residuals(
             residual_data,
-            x_label=result.x_column,
-            y_label=f"Residual ({result.y_column})",
+            x_label=x_label,
+            y_label=y_label,
             title=self._residual_window_title(result),
         )
 

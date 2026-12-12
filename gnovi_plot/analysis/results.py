@@ -213,6 +213,11 @@ class AnalysisResult:
         without residual support opens a residual window."""
         return self.kind
 
+    def residual_axis_labels(self) -> tuple[str, str]:
+        """`(x label, y label)` for the residual window: by default the
+        source x column against the residual of the y column."""
+        return self.x_column, f"Residual ({self.y_column})"
+
     def residual_x_range(self) -> tuple[float, float] | None:
         """The x-interval residuals should be computed over. `None` (the
         default) means "the whole resolved source range" -- the correct

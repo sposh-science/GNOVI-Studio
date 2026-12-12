@@ -162,6 +162,9 @@ def test_residuals_work_with_voltage_on_the_y_axis():
     res = result.compute_residuals(_I_UA, _V_MV)  # x = current, y = voltage
     assert res.observed.size == 11
     assert result.residual_x_range() is None  # the x axis is current, not voltage
+    inside = (_V_MV >= -50) & (_V_MV <= 50)
+    assert res.x.tolist() == _V_MV[inside].tolist()  # residuals are plotted against voltage
+    assert result.residual_axis_labels() == (result.y_column, f"Residual ({result.x_column})")
     assert np.max(np.abs(res.residuals)) < 0.05
 
 
