@@ -96,6 +96,11 @@ class AnalysisSection(QWidget):
     #: -- purely informational, no state change.
     status_message = Signal(str)
 
+    #: When True, MainWindow ignores an armed canvas click while
+    #: Matplotlib's Pan or Zoom is active, so navigating never doubles as
+    #: an analysis click. False keeps the existing XRD/CV/Raman behaviour.
+    yields_to_navigation = False
+
     def __init__(self, figure: GnoviFigure, dataset_manager: DatasetManager, parent=None):
         super().__init__(parent)
         self._figure = figure

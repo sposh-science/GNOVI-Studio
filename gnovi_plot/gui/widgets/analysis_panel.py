@@ -38,9 +38,11 @@ from gnovi_plot.gui.widgets.analysis_result_view import resolve_live_xy
 from gnovi_plot.gui.widgets.analysis_section import AnalysisSection, eligible_analysis_series
 from gnovi_plot.gui.widgets.collapsible_section import CollapsibleSection
 from gnovi_plot.gui.widgets.cv_analysis_section import CVAnalysisSection
+from gnovi_plot.gui.widgets.iv_analysis_section import IVAnalysisSection
 from gnovi_plot.gui.widgets.raman_analysis_section import RamanAnalysisSection
 from gnovi_plot.gui.widgets.scroll_safe_controls import ScrollSafeComboBox, ScrollSafeSpinBox
 from gnovi_plot.gui.widgets.xrd_analysis_section import XRDAnalysisSection
+from gnovi_plot.modules.electrical.results import IVAnalysisResult
 from gnovi_plot.modules.electrochemistry.results import CVCycleAnalysisResult
 from gnovi_plot.modules.raman.results import RamanAnalysisResult
 from gnovi_plot.modules.xrd.fitting import XRDPeakFitResult
@@ -52,6 +54,7 @@ _TOOL_CURVE_FITTING = "Curve Fitting"
 _TOOL_XRD = "XRD Peak Analysis"
 _TOOL_CV = "Cyclic Voltammetry"
 _TOOL_RAMAN = "Raman Peak Analysis"
+_TOOL_IV = "I–V Analysis"
 
 
 @dataclass(frozen=True)
@@ -199,6 +202,12 @@ class AnalysisPanel(QWidget):
     raman_manual_peak_mode_changed = Signal(bool)
     raman_status_message = Signal(str)
 
+    # I–V: the window band / pick marker / fit line overlay may have
+    # changed; a status string. I–V never edits a result in place (every
+    # Run Fit is a new History entry), so there is no iv_result_updated.
+    iv_overlay_changed = Signal()
+    iv_status_message = Signal(str)
+
     def __init__(self, figure: GnoviFigure, dataset_manager: DatasetManager, parent=None):
         super().__init__(parent)
         self._figure = figure
@@ -249,6 +258,9 @@ class AnalysisPanel(QWidget):
 
         self.raman_section_widget = RamanAnalysisSection(figure, dataset_manager)
         self.raman_section = CollapsibleSection("Raman Peak Analysis", self.raman_section_widget)
+
+        self.iv_section_widget = IVAnalysisSection(figure, dataset_manager)
+        self.iv_section = CollapsibleSection(_TOOL_IV, self.iv_section_widget)
 
         self.source_label = QLabel("Source series")
         self.source_combo = ScrollSafeComboBox()
@@ -319,15 +331,14 @@ class AnalysisPanel(QWidget):
         self.fit_section = CollapsibleSection("Curve Fitting", fit_group)
 
         # Current entries only -- GENERAL/DIFFRACTION/ELECTROCHEMISTRY/
-        # SPECTROSCOPY. SPECTROSCOPY is appended after ELECTROCHEMISTRY so
-        # every earlier entry keeps its position (see Issue #75); ELECTRICAL
-        # & DIELECTRIC/I-V joins this list only once its real
-        # AnalysisSection exists (see Issue #63).
+        # SPECTROSCOPY/ELECTRICAL. Each new category is appended so every
+        # earlier entry keeps its position (see Issues #75 and #92).
         self._tool_registry: list[_ToolEntry] = [
             _ToolEntry(_TOOL_CURVE_FITTING, "GENERAL", self.fit_section, None),
             _ToolEntry(_TOOL_XRD, "DIFFRACTION", self.xrd_section, self.xrd_section_widget),
             _ToolEntry(_TOOL_CV, "ELECTROCHEMISTRY", self.cv_section, self.cv_section_widget),
             _ToolEntry(_TOOL_RAMAN, "SPECTROSCOPY", self.raman_section, self.raman_section_widget),
+            _ToolEntry(_TOOL_IV, "ELECTRICAL", self.iv_section, self.iv_section_widget),
         ]
         self._populate_tool_combo()
 
@@ -362,6 +373,7 @@ class AnalysisPanel(QWidget):
         workflow_layout.addWidget(self.xrd_section)
         workflow_layout.addWidget(self.cv_section)
         workflow_layout.addWidget(self.raman_section)
+        workflow_layout.addWidget(self.iv_section)
         workflow_layout.addWidget(self.history_section)
         workflow_layout.addStretch(1)
 
@@ -407,6 +419,12 @@ class AnalysisPanel(QWidget):
         self.raman_section_widget.manual_peak_mode_changed.connect(self.raman_manual_peak_mode_changed.emit)
         self.raman_section_widget.status_message.connect(self.raman_status_message.emit)
 
+        self.iv_section_widget.analysis_result_ready.connect(self.analysis_result_ready.emit)
+        self.iv_section_widget.add_to_plot_requested.connect(self.add_to_plot_requested.emit)
+        self.iv_section_widget.remove_fit_curve_requested.connect(self.remove_fit_curve_requested.emit)
+        self.iv_section_widget.overlay_changed.connect(self.iv_overlay_changed.emit)
+        self.iv_section_widget.status_message.connect(self.iv_status_message.emit)
+
         self._update_model_controls()
         self._update_tool_visibility()
         self.refresh()
@@ -448,6 +466,7 @@ class AnalysisPanel(QWidget):
         is_xrd = tool == _TOOL_XRD
         is_cv = tool == _TOOL_CV
         is_raman = tool == _TOOL_RAMAN
+        is_iv = tool == _TOOL_IV
         # Switching away from a tool while its "Add Peak" was armed must not
         # leave it armed with its own controls now hidden -- a subsequent
         # canvas click would otherwise still be consumed as a manual-peak
@@ -459,6 +478,8 @@ class AnalysisPanel(QWidget):
             self.cv_section_widget.disarm_manual_peak_mode()
         if not is_raman:
             self.raman_section_widget.disarm_manual_peak_mode()
+        if not is_iv:
+            self.iv_section_widget.disarm_manual_peak_mode()
         # The CV cycle/sweep overlay, the XRD fit overlay and the Raman
         # peak/preview overlay are only shown while their own tool is
         # current (see `cv_overlay_payload` / `xrd_fit_overlay` /
@@ -555,6 +576,26 @@ class AnalysisPanel(QWidget):
             return None
         return self.raman_section_widget.preview_curve()
 
+    # --- I–V proxies for MainWindow -----------------------------------------
+
+    def iv_overlay_active(self) -> bool:
+        """True while I–V Analysis is the selected tool -- MainWindow then
+        draws the I–V overlay in the shared slot instead of XRD's or
+        Raman's (see `raman_overlay_active`)."""
+        return self.tool_combo.currentText() == _TOOL_IV
+
+    def iv_overlay(self) -> dict | None:
+        """The I–V window band, pick marker and fit line -- only while I–V
+        Analysis is the selected tool."""
+        if not self.iv_overlay_active():
+            return None
+        return self.iv_section_widget.overlay()
+
+    def disarm_iv_manual_peak_mode(self) -> None:
+        """An active-panel switch must not carry an armed I–V window pick
+        to the next panel."""
+        self.iv_section_widget.disarm_manual_peak_mode()
+
     # No raman_is_manual_peak_mode/raman_add_manual_peak proxies: manual
     # canvas clicks reach the Raman section through MainWindow's generic
     # `active_section()` dispatch (see Issue #62).
@@ -615,6 +656,7 @@ class AnalysisPanel(QWidget):
         self.xrd_section_widget.set_figure(figure)
         self.cv_section_widget.set_figure(figure)
         self.raman_section_widget.set_figure(figure)
+        self.iv_section_widget.set_figure(figure)
         self.refresh()
 
     def set_manager(self, dataset_manager: DatasetManager) -> None:
@@ -625,6 +667,7 @@ class AnalysisPanel(QWidget):
         self.xrd_section_widget.set_manager(dataset_manager)
         self.cv_section_widget.set_manager(dataset_manager)
         self.raman_section_widget.set_manager(dataset_manager)
+        self.iv_section_widget.set_manager(dataset_manager)
 
     def refresh(self) -> None:
         """Rebuild the source-series list from the active panel's current
@@ -635,6 +678,7 @@ class AnalysisPanel(QWidget):
         self.xrd_section_widget.refresh()
         self.cv_section_widget.refresh()
         self.raman_section_widget.refresh()
+        self.iv_section_widget.refresh()
 
         previous_id = self.source_combo.currentData()
         eligible = eligible_analysis_series(self._figure)
@@ -923,12 +967,15 @@ class AnalysisPanel(QWidget):
         self.xrd_section_widget.load_fit_result(current if is_xrd_fit else None)
         self.cv_section_widget.load_result(current if isinstance(current, CVCycleAnalysisResult) else None)
         self.raman_section_widget.load_result(current if isinstance(current, RamanAnalysisResult) else None)
+        self.iv_section_widget.load_result(current if isinstance(current, IVAnalysisResult) else None)
         if isinstance(current, (XRDAnalysisResult, XRDPeakFitResult)):
             self.tool_combo.setCurrentText(_TOOL_XRD)
         elif isinstance(current, CVCycleAnalysisResult):
             self.tool_combo.setCurrentText(_TOOL_CV)
         elif isinstance(current, RamanAnalysisResult):
             self.tool_combo.setCurrentText(_TOOL_RAMAN)
+        elif isinstance(current, IVAnalysisResult):
+            self.tool_combo.setCurrentText(_TOOL_IV)
         elif isinstance(current, FitResult):
             self.tool_combo.setCurrentText(_TOOL_CURVE_FITTING)
 

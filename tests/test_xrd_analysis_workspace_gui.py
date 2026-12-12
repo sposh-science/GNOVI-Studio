@@ -69,6 +69,7 @@ def test_analysis_tool_selector_offers_curve_fitting_and_xrd(qapp):
         "DIFFRACTION", "XRD Peak Analysis",
         "ELECTROCHEMISTRY", "Cyclic Voltammetry",
         "SPECTROSCOPY", "Raman Peak Analysis",
+        "ELECTRICAL", "I–V Analysis",
     ]
 
 

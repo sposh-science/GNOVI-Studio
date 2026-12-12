@@ -199,10 +199,17 @@ class IVAnalysisResult(AnalysisResult):
             return min(self.window), max(self.window)
         return None
 
+    def residual_axis_labels(self) -> tuple[str, str]:
+        voltage_column, current_column = (
+            (self.x_column, self.y_column) if self.voltage_axis == "x" else (self.y_column, self.x_column)
+        )
+        return voltage_column, f"Residual ({current_column})"
+
     def compute_residuals(self, x, y) -> ResidualData:
         """Observed minus fitted current, in the source current unit, for
         the points of `(x, y)` inside the recorded voltage window -- the
-        points this fit actually describes."""
+        points this fit actually describes -- against voltage, whichever
+        axis the voltage was plotted on."""
         x = np.asarray(x, dtype=float)
         y = np.asarray(y, dtype=float)
         voltage, current = (x, y) if self.voltage_axis == "x" else (y, x)
@@ -214,7 +221,7 @@ class IVAnalysisResult(AnalysisResult):
         i_scale = CURRENT_UNITS[canonical_unit(self.current_unit, CURRENT_UNITS)]
         fitted = self.fit.predicted_current_a(voltage[keep] * v_scale) / i_scale
         observed = current[keep]
-        return ResidualData(x=x[keep], observed=observed, fitted=fitted, residuals=observed - fitted)
+        return ResidualData(x=voltage[keep], observed=observed, fitted=fitted, residuals=observed - fitted)
 
     # --- persistence ------------------------------------------------------
 

@@ -979,6 +979,9 @@ class MainWindow(QMainWindow):
         # `_refresh_xrd_overlay`.
         self.analysis_panel.raman_overlay_changed.connect(self._refresh_xrd_overlay)
         self.analysis_panel.raman_status_message.connect(lambda msg: self.statusBar().showMessage(msg, 4000))
+        # I–V shares the same canvas overlay slot too.
+        self.analysis_panel.iv_overlay_changed.connect(self._refresh_xrd_overlay)
+        self.analysis_panel.iv_status_message.connect(lambda msg: self.statusBar().showMessage(msg, 4000))
         # The detailed XRD / CV peak table lives in the bottom Results tab
         # now (too wide for the left drawer); its row selection drives the
         # left sidebar's Remove Selected / Enable-Disable actions. Both
@@ -1848,6 +1851,10 @@ class MainWindow(QMainWindow):
             return
         active_section = self.analysis_panel.active_section()
         if active_section is not None and active_section.is_manual_peak_mode() and event.button == 1:
+            if active_section.yields_to_navigation and self._nav_toolbar.mode:
+                # Pan/Zoom owns this click; leave the armed pick waiting.
+                self.statusBar().showMessage("Turn off Pan/Zoom to pick on the graph.", 4000)
+                return
             # Consumes the click entirely -- never also activates/focuses
             # a panel, and never falls through to the ordinary
             # activate-on-click branch below, even when rejected (see
@@ -2134,6 +2141,7 @@ class MainWindow(QMainWindow):
         self.analysis_panel.disarm_xrd_manual_peak_mode()
         self.analysis_panel.disarm_cv_manual_peak_mode()
         self.analysis_panel.disarm_raman_manual_peak_mode()
+        self.analysis_panel.disarm_iv_manual_peak_mode()
         self._refresh_active_panel_context()
         self._sync_toolbar_panel_controls()
         self._sync_results_to_active_panel()
@@ -2242,7 +2250,27 @@ class MainWindow(QMainWindow):
         tool (see `AnalysisPanel.raman_overlay_active`) Raman's markers and
         preview are drawn instead of XRD's (Raman has no fit window or fit
         curves); otherwise exactly the XRD overlay below is drawn, unchanged.
-        Also called whenever `AnalysisPanel.raman_overlay_changed` fires."""
+        Also called whenever `AnalysisPanel.raman_overlay_changed` fires.
+
+        I–V Analysis uses the same slot the same way: while it is the
+        selected tool its window band, pick marker and fit line are drawn
+        instead (see `AnalysisPanel.iv_overlay`)."""
+        if self.analysis_panel.iv_overlay_active():
+            iv_overlay = self.analysis_panel.iv_overlay()
+            if iv_overlay is None:
+                self.plot_canvas.clear_analysis_overlay()
+                return
+            line = iv_overlay["line"]
+            self.plot_canvas.set_analysis_overlay(
+                self.figure_model,
+                peak_points=None,
+                preview_xy=None,
+                fit_window=iv_overlay["window"],
+                fit_curves={"total_xy": line} if line is not None else None,
+                window_axis=iv_overlay["window_axis"],
+                window_marker=iv_overlay["marker"],
+            )
+            return
         if self.analysis_panel.raman_overlay_active():
             self.plot_canvas.set_analysis_overlay(
                 self.figure_model,
