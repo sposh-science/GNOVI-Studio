@@ -7,7 +7,7 @@ the single source the generators and the validation tests also read::
     ```
 
 It produces a "Synthetic data" box (summary, generator, seed, licence), a
-table of the files with download links, and a table of the true model
+list of the files with download links, and a table of the true model
 parameters, so the manual never restates those numbers by hand.
 
 For HTML builds it also writes ``_static/gnovi-example-datasets.zip`` (every
@@ -92,19 +92,21 @@ class DatasetCatalogue(SphinxDirective):
         ], source=str(manifest_path))
         self.state.nested_parse(text, 0, provenance)
 
-        file_rows = []
+        # A list rather than a table: long file names cannot wrap inside a
+        # narrow PDF table column.
+        files = nodes.bullet_list(classes=["gnovi-dataset-files"])
         for entry in manifest["files"]:
             link = addnodes.download_reference(
                 "", "", nodes.literal(text=entry["name"]),
                 reftarget=f"/datasets/{domain}/{entry['name']}",
                 refdoc=self.env.docname, refexplicit=True, refdomain="", reftype="download",
             )
-            file_rows.append([
-                link,
-                nodes.Text(entry["description"]),
-                nodes.Text(", ".join(entry["columns"])),
-            ])
-        files = _table(["File", "Description", "Columns"], file_rows, [25, 50, 25])
+            item = nodes.paragraph()
+            item += link
+            item += nodes.Text(f": {entry['description']} Columns: ")
+            item += nodes.emphasis(text=", ".join(entry["columns"]))
+            item += nodes.Text(".")
+            files += nodes.list_item("", item)
 
         parameter_rows = [
             [nodes.Text(p["description"]), nodes.Text(_format_value(p["value"])), nodes.Text(p["unit"])]
