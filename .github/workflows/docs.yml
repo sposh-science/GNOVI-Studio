@@ -1,0 +1,84 @@
+name: Docs
+
+# Builds the User Manual (docs/) as HTML and as a XeLaTeX PDF on every PR
+# and push to main, with Sphinx warnings treated as errors, so a broken
+# reference or a LaTeX failure is caught in the PR that introduces it --
+# not at release time. Both outputs are uploaded as workflow artifacts
+# for review. Read the Docs builds the published copy from the same
+# sources (.readthedocs.yaml).
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  html:
+    name: Docs — HTML
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install documentation dependencies
+        run: python -m pip install -r docs/requirements.txt
+
+      - name: Build HTML (warnings are errors)
+        run: python -m sphinx -W --keep-going -n -b html docs docs/_build/html
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: manual-html
+          path: docs/_build/html
+          retention-days: 14
+
+  pdf:
+    name: Docs — PDF (XeLaTeX)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install TeX Live (XeLaTeX) and fonts
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            latexmk texlive-xetex texlive-latex-recommended \
+            texlive-latex-extra texlive-fonts-recommended \
+            fonts-freefont-otf
+
+      - name: Install documentation dependencies
+        run: python -m pip install -r docs/requirements.txt
+
+      - name: Generate LaTeX (warnings are errors)
+        run: python -m sphinx -W --keep-going -n -b latex docs docs/_build/latex
+
+      - name: Compile PDF with XeLaTeX
+        run: make -C docs/_build/latex all-pdf LATEXMKOPTS="-halt-on-error -interaction=nonstopmode"
+
+      # XeLaTeX only warns when the font lacks a glyph (µ, ν̃, ⁻¹, ½ ...)
+      # and silently drops the character; treat that as an error.
+      - name: Check for missing glyphs
+        run: |
+          if grep -n "Missing character" docs/_build/latex/gnovi-studio-manual.log; then
+            echo "::error::The PDF font is missing glyphs used in the manual (see above)."
+            exit 1
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: manual-pdf
+          path: docs/_build/latex/gnovi-studio-manual.pdf
+          retention-days: 14

@@ -31,3 +31,6 @@ CLAUDE.md
 !docs/**/*.png
 # Shipped application icon resources (see packaging/linux/README.md)
 !gnovi_plot/resources/icons/*.png
+
+# Sphinx build output (User Manual)
+docs/_build/

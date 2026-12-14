@@ -1,0 +1,6 @@
+# Build dependencies for the GNOVI Studio User Manual (HTML and PDF).
+# The manual does not import the application, so PySide6 and the
+# scientific stack are not needed here.
+sphinx>=8.2,<10
+myst-parser>=4.0,<6
+furo>=2024.8.6
