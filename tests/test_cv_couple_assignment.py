@@ -32,7 +32,9 @@ from gnovi_plot.modules.electrochemistry.results import (
 from gnovi_plot.plotting.figure import GnoviFigure, Panel3D
 from gnovi_plot.plotting.series import PlotSeries
 from gnovi_plot.plotting.series3d import Plot3DType, Series3D
-from tests.data import generate_synthetic_cv as model
+from tests.docs_datasets import load_generator
+
+model = load_generator("cv")
 
 
 def _peak(process, e, i, prom=1e-5, enabled=True, origin="automatic") -> CVPeakResult:
@@ -217,7 +219,7 @@ def test_assign_couple_none_when_a_process_missing():
 
 
 def test_couple_from_peak_results_metrics_match_the_model():
-    df = pd.read_csv(model._HERE / "synthetic_cv_reversible.csv")
+    df = pd.read_csv(model._HERE / model.REVERSIBLE_FILE)
     e = df["Potential/V"].to_numpy()
     i = df["Current/A"].to_numpy()
     segs = segment_sweeps(e)

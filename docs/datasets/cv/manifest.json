@@ -1,0 +1,138 @@
+{
+  "domain": "cv",
+  "title": "Cyclic voltammetry",
+  "chapter": "ch-cv",
+  "generator": "generate.py",
+  "summary": "Triangular potential sweeps with Gaussian-shaped faradaic waves. These are algorithm-validation data: the wave shape is not a Nicholson-Shain current function, and the 59 mV peak separation is imposed by construction.",
+  "seed": 20260827,
+  "parameters": {
+    "e_low": {
+      "value": -0.2,
+      "unit": "V",
+      "description": "Lower switching potential"
+    },
+    "e_high": {
+      "value": 0.6,
+      "unit": "V",
+      "description": "Upper switching potential"
+    },
+    "step": {
+      "value": 0.001,
+      "unit": "V",
+      "description": "Potential step between samples"
+    },
+    "scan_rate": {
+      "value": 0.1,
+      "unit": "V/s",
+      "description": "Scan rate (documented; not stored in the files)"
+    },
+    "e_half": {
+      "value": 0.2205,
+      "unit": "V",
+      "description": "Midpoint potential of the couple"
+    },
+    "delta_ep": {
+      "value": 0.059,
+      "unit": "V",
+      "description": "Imposed anodic-cathodic peak separation"
+    },
+    "peak_sigma": {
+      "value": 0.03,
+      "unit": "V",
+      "description": "Gaussian width of each wave"
+    },
+    "peak_amplitude": {
+      "value": 1e-05,
+      "unit": "A",
+      "description": "Faradaic peak current magnitude"
+    },
+    "flat_background": {
+      "value": 2e-07,
+      "unit": "A",
+      "description": "Constant background current (reversible-couple file)"
+    },
+    "background_slope": {
+      "value": 1.2e-05,
+      "unit": "A/V",
+      "description": "Linear charging-current slope (sloped-background file)"
+    },
+    "noise_sigma": {
+      "value": 1e-07,
+      "unit": "A",
+      "description": "Standard deviation of the Gaussian noise (sloped-background file)"
+    }
+  },
+  "files": [
+    {
+      "name": "cv_reversible_couple.csv",
+      "description": "Two complete cycles of a reversible-like couple on a small constant background, without noise.",
+      "columns": [
+        "Potential/V",
+        "Current/A"
+      ]
+    },
+    {
+      "name": "cv_sloped_background.csv",
+      "description": "One cycle with a single anodic wave on a linear charging background with seeded Gaussian noise; the raw peak current differs strongly from the baseline-corrected one.",
+      "columns": [
+        "Potential/V",
+        "Current/A"
+      ]
+    }
+  ],
+  "reference_results": [
+    {
+      "id": "reversible-couple",
+      "file": "cv_reversible_couple.csv",
+      "analysis": "cv_couple",
+      "settings": {
+        "cycle": "last complete",
+        "sweeps": "both",
+        "convention": "anodic_positive",
+        "prominence": "default",
+        "min_separation_mv": 0,
+        "baseline": "none (raw extremum)"
+      },
+      "results": {
+        "epa_v": {
+          "value": 0.25,
+          "tolerance": 0.0005,
+          "unit": "V",
+          "truth": "EPA_TRUE",
+          "true_tolerance": 0.002
+        },
+        "epc_v": {
+          "value": 0.191,
+          "tolerance": 0.0005,
+          "unit": "V",
+          "truth": "EPC_TRUE",
+          "true_tolerance": 0.002
+        },
+        "delta_ep_v": {
+          "value": 0.059,
+          "tolerance": 0.0005,
+          "unit": "V",
+          "truth": "delta_ep",
+          "true_tolerance": 0.002
+        },
+        "e_half_v": {
+          "value": 0.2205,
+          "tolerance": 0.0005,
+          "unit": "V",
+          "truth": "e_half",
+          "true_tolerance": 0.001
+        },
+        "ipa_raw_a": {
+          "value": 1.02e-05,
+          "tolerance": 1e-08,
+          "unit": "A"
+        },
+        "ratio_ipa_over_ipc": {
+          "value": 1.041,
+          "tolerance": 0.001,
+          "unit": ""
+        }
+      }
+    }
+  ]
+}

@@ -43,6 +43,9 @@ jobs:
           # skipped, never a list of what must run.
           is_safe_path() {
             case "$1" in
+              # The example datasets are test fixtures: tests/ reads
+              # them, so a change there must run the test matrix.
+              docs/datasets/*) return 1 ;;
               *.md) return 0 ;;
               docs/*) return 0 ;;
               githooks/*) return 0 ;;

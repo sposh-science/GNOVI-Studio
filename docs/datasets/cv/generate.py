@@ -1,43 +1,53 @@
-"""Deterministic synthetic Cyclic Voltammetry fixtures for CV-1 tests.
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Deterministic synthetic cyclic voltammetry datasets.
 
-Run ``python tests/data/generate_synthetic_cv.py`` to (re)write:
+Run ``python docs/datasets/cv/generate.py`` to (re)write:
 
-* ``synthetic_cv_reversible.csv``      -- clean, 2 complete cycles
-* ``synthetic_cv_sloped_background.csv`` -- 1 anodic peak on a linear
-  charging background + deterministic noise
+* ``cv_reversible_couple.csv`` -- clean, 2 complete cycles
+* ``cv_sloped_background.csv`` -- 1 anodic peak on a linear charging
+  background + seeded noise
 
-The MODEL is fully explicit here so the tests can independently derive
-their expected values (peak potentials, ΔEp, E½, baseline-corrected peak
-current) from these constants rather than hard-coding textbook numbers.
-This is a synthetic ALGORITHM-validation fixture: the peak shapes are
+Every model parameter, and the seed, comes from ``manifest.json`` next to
+this script -- the single source the manual, the tests and this generator
+share. The tests derive their expected values (peak potentials, ΔEp, E½,
+baseline-corrected peak current) from the constants below rather than
+hard-coding textbook numbers.
+
+These are synthetic ALGORITHM-validation data: the peak shapes are
 Gaussians, not a Nicholson-Shain current function. The peak SEPARATION is
 set to the common reversible one-electron 25 °C approximation (59 mV) by
 construction -- named accordingly, not asserted as a universal constant.
+
+The data files are dedicated to the public domain under CC0 1.0; this
+script is GPL-3.0-or-later.
 """
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
 _HERE = Path(__file__).resolve().parent
+MANIFEST = json.loads((_HERE / "manifest.json").read_text(encoding="utf-8"))
+_P = {name: entry["value"] for name, entry in MANIFEST["parameters"].items()}
 
 # --- shared sweep geometry -------------------------------------------------
-E_LOW = -0.20  # V
-E_HIGH = 0.60  # V
-STEP = 0.001  # V per sample  -> uniform, constant-rate
-SCAN_RATE_V_PER_S = 0.10  # V/s  (documented; not stored in the CSV)
+E_LOW = _P["e_low"]  # V
+E_HIGH = _P["e_high"]  # V
+STEP = _P["step"]  # V per sample  -> uniform, constant-rate
+SCAN_RATE_V_PER_S = _P["scan_rate"]  # V/s  (documented; not stored in the CSV)
 
 # --- reversible-couple model (25 °C, 1 e-, reversible approximation) ------
-E_HALF_TRUE = 0.2205  # V  -- midpoint potential
-DELTA_EP_TRUE = 0.059  # V  -- 59 mV, the common reversible 25 °C approximation
+E_HALF_TRUE = _P["e_half"]  # V  -- midpoint potential
+DELTA_EP_TRUE = _P["delta_ep"]  # V  -- 59 mV, the common reversible 25 °C approximation
 EPA_TRUE = E_HALF_TRUE + DELTA_EP_TRUE / 2  # 0.2500 V, on the rising sweep
 EPC_TRUE = E_HALF_TRUE - DELTA_EP_TRUE / 2  # 0.1910 V, on the falling sweep
-PEAK_SIGMA = 0.030  # V  -- Gaussian width of each wave
-PEAK_AMPLITUDE_A = 1.00e-5  # A  -- true faradaic peak current magnitude
-FLAT_BACKGROUND_A = 2.0e-7  # A  -- small constant (double-layer) offset
+PEAK_SIGMA = _P["peak_sigma"]  # V  -- Gaussian width of each wave
+PEAK_AMPLITUDE_A = _P["peak_amplitude"]  # A  -- true faradaic peak current magnitude
+FLAT_BACKGROUND_A = _P["flat_background"]  # A  -- small constant (double-layer) offset
 
 # --- sloped-background fixture -------------------------------------------
 # The slope is chosen so the RAW current extremum still lands near Epa (the
@@ -45,9 +55,12 @@ FLAT_BACKGROUND_A = 2.0e-7  # A  -- small constant (double-layer) offset
 # under the peak is a large fraction of the true peak current -- so raw !=
 # baseline-corrected by a wide margin, but the raw extremum is not simply
 # "the last sample".
-SLOPE_A_PER_V = 1.2e-5  # A/V  -- linear charging current vs potential
-BG_NOISE_A = 1.0e-7  # A  -- deterministic Gaussian noise (seeded)
-NOISE_SEED = 20260827
+SLOPE_A_PER_V = _P["background_slope"]  # A/V  -- linear charging current vs potential
+BG_NOISE_A = _P["noise_sigma"]  # A  -- seeded Gaussian noise
+NOISE_SEED = MANIFEST["seed"]
+
+REVERSIBLE_FILE = "cv_reversible_couple.csv"
+SLOPED_FILE = "cv_sloped_background.csv"
 
 
 def _triangular_sweep(cycles: int, positive_first: bool = True) -> np.ndarray:
@@ -91,10 +104,17 @@ def build_sloped_background() -> pd.DataFrame:
     return pd.DataFrame({"Potential/V": e, "Current/A": background + faradaic + noise})
 
 
+def write(directory: Path = _HERE) -> list[Path]:
+    """Write both datasets into ``directory`` and return their paths."""
+    paths = [directory / REVERSIBLE_FILE, directory / SLOPED_FILE]
+    build_reversible().to_csv(paths[0], index=False, lineterminator="\n")
+    build_sloped_background().to_csv(paths[1], index=False, lineterminator="\n")
+    return paths
+
+
 def main() -> None:
-    build_reversible().to_csv(_HERE / "synthetic_cv_reversible.csv", index=False)
-    build_sloped_background().to_csv(_HERE / "synthetic_cv_sloped_background.csv", index=False)
-    print("wrote synthetic_cv_reversible.csv, synthetic_cv_sloped_background.csv")
+    for path in write():
+        print(f"wrote {path.name}")
 
 
 if __name__ == "__main__":

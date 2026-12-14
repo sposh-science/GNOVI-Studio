@@ -44,6 +44,7 @@ file, plot it and export a publication-ready figure.
 **Tutorials & Examples**
 
 - {ref}`ch-examples`
+- {ref}`datasets`
 ::::
 
 ::::{container} gnovi-landing-card
