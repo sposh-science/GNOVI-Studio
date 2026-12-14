@@ -87,13 +87,26 @@ def test_manifest_matches_the_files_on_disk(domain):
 # --- 2. generators -------------------------------------------------------
 
 
+def _header_and_values(path):
+    lines = path.read_text(encoding="utf-8").splitlines()
+    rows = [line.replace(",", " ").split() for line in lines[1:]]
+    return lines[0], np.array(rows, dtype=float)
+
+
 @pytest.mark.parametrize("domain", DOMAINS)
 def test_generator_reproduces_the_committed_files(domain, tmp_path):
+    """Same header, same shape, same numbers. Values are compared to a
+    relative 1e-12 rather than as text: files written at full float
+    precision (the CV fixtures) differ in the last digit between NumPy
+    builds, because ``exp`` is not correctly rounded on every platform."""
     written = load_generator(domain).write(tmp_path)
     assert {p.name for p in written} == {f["name"] for f in _manifest(domain)["files"]}
     for path in written:
-        committed = (DATASETS_DIR / domain / path.name).read_text(encoding="utf-8").splitlines()
-        assert path.read_text(encoding="utf-8").splitlines() == committed, path.name
+        header, values = _header_and_values(path)
+        committed_header, committed_values = _header_and_values(DATASETS_DIR / domain / path.name)
+        assert header == committed_header, path.name
+        assert values.shape == committed_values.shape, path.name
+        np.testing.assert_allclose(values, committed_values, rtol=1e-12, atol=0, err_msg=path.name)
 
 
 # --- 3. import -----------------------------------------------------------
