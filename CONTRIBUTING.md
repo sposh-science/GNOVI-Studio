@@ -89,6 +89,12 @@ rewrite another contributor's genuine authorship. `githooks/README.md`
 has the details of how this is checked (it's a lightweight review aid,
 not a gate you need to work around) if you're curious.
 
+## User Manual
+
+The User Manual lives in `docs/` (Sphinx, MyST Markdown and the Furo
+theme; HTML and PDF from one source). `docs/README.md` explains how to
+build it and the conventions it follows.
+
 ## Code and documentation style
 
 Follow the conventions already used in the surrounding code or doc you're

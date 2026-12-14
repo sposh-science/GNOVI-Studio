@@ -1,0 +1,55 @@
+/* GNOVI Studio User Manual -- small additions to the Furo theme. */
+
+/* Landing page: four section cards. */
+.gnovi-landing {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 1rem;
+  margin: 1.5rem 0;
+}
+.gnovi-landing > .gnovi-landing-card {
+  border: 1px solid var(--color-background-border);
+  border-radius: 6px;
+  padding: 0.75rem 1rem;
+}
+.gnovi-landing-card > p:first-child {
+  margin-top: 0;
+  color: var(--color-brand-primary);
+}
+.gnovi-landing-card ul {
+  margin-bottom: 0;
+}
+
+/* Data-provenance admonitions (docs/_ext/gnovi_docs.py). */
+.admonition.gnovi-synthetic-data {
+  border-left-color: #347fbe;
+}
+.admonition.gnovi-synthetic-data > .admonition-title {
+  background-color: rgba(52, 127, 190, 0.12);
+}
+.admonition.gnovi-synthetic-data > .admonition-title::before {
+  background-color: #347fbe;
+}
+.admonition.gnovi-experimental-data {
+  border-left-color: #2e8b57;
+}
+.admonition.gnovi-experimental-data > .admonition-title {
+  background-color: rgba(46, 139, 87, 0.12);
+}
+.admonition.gnovi-experimental-data > .admonition-title::before {
+  background-color: #2e8b57;
+}
+
+/* The logo artwork is navy on transparent: give it a light backing in dark mode. */
+body[data-theme="dark"] .sidebar-logo {
+  background: #ffffff;
+  border-radius: 6px;
+  padding: 0.4rem;
+}
+@media (prefers-color-scheme: dark) {
+  body:not([data-theme="light"]) .sidebar-logo {
+    background: #ffffff;
+    border-radius: 6px;
+    padding: 0.4rem;
+  }
+}
