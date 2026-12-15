@@ -97,6 +97,82 @@ def test_exponential_fit_recovers_known_parameters():
     assert result.r_squared == pytest.approx(1.0, abs=1e-6)
 
 
+# --- exponential: all four shapes from the default initial guess (#97) -----
+#
+# y = a·exp(b·x) + c has four shapes, set by the signs of a and b. The old
+# default guess handled only growth and accelerating fall; on a decay or a
+# saturating rise it "converged" to a meaningless, nearly linear fit.
+
+_EXPONENTIAL_SHAPES = {
+    "decay": (50.0, -0.4, 5.0),
+    "growth": (2.0, 0.7, 1.0),
+    "saturating rise": (-30.0, -0.5, 40.0),
+    "accelerating fall": (-0.5, 0.6, 10.0),
+}
+
+
+@pytest.mark.parametrize("shape", list(_EXPONENTIAL_SHAPES))
+def test_exponential_fit_recovers_every_shape_from_the_default_guess(shape):
+    a, b, c = _EXPONENTIAL_SHAPES[shape]
+    x = np.linspace(0, 8, 120)
+    y = a * np.exp(b * x) + c
+
+    result = fit_curve(x, y, EXPONENTIAL, **_PROVENANCE)
+
+    assert result.params["a"] == pytest.approx(a, rel=1e-6)
+    assert result.params["b"] == pytest.approx(b, rel=1e-6)
+    assert result.params["c"] == pytest.approx(c, rel=1e-6, abs=1e-6)
+    assert result.r_squared == pytest.approx(1.0, abs=1e-9)
+
+
+@pytest.mark.parametrize("shape", list(_EXPONENTIAL_SHAPES))
+def test_exponential_fit_of_noisy_data_agrees_with_the_truth_within_its_errors(shape):
+    a, b, c = _EXPONENTIAL_SHAPES[shape]
+    x = np.linspace(0, 8, 120)
+    clean = a * np.exp(b * x) + c
+    rng = np.random.default_rng(97)
+    y = clean + rng.normal(0.0, 0.01 * np.ptp(clean), size=x.shape)
+
+    result = fit_curve(x, y, EXPONENTIAL, **_PROVENANCE)
+
+    for name, truth in zip("abc", (a, b, c)):
+        assert abs(result.params[name] - truth) <= 4 * result.param_errors[name], name
+    assert result.r_squared > 0.99
+
+
+def test_exponential_fit_does_not_depend_on_point_order():
+    a, b, c = _EXPONENTIAL_SHAPES["decay"]
+    x = np.linspace(0, 8, 60)
+    order = np.random.default_rng(3).permutation(x.size)
+    y = a * np.exp(b * x) + c
+
+    result = fit_curve(x[order], y[order], EXPONENTIAL, **_PROVENANCE)
+
+    assert result.params["b"] == pytest.approx(b, rel=1e-6)
+
+
+def test_exponential_fit_of_a_decay_far_from_the_origin():
+    """An offset x range (time stamps starting at 100 s) must not break the
+    estimate; `a` then absorbs exp(b·x₀), as the model defines."""
+    t = np.linspace(100.0, 110.0, 80)
+    y = 3.0 * np.exp(-0.3 * (t - 100.0)) + 0.5
+
+    result = fit_curve(t, y, EXPONENTIAL, **_PROVENANCE)
+
+    assert result.params["b"] == pytest.approx(-0.3, rel=1e-6)
+    assert result.params["c"] == pytest.approx(0.5, rel=1e-6)
+    assert result.params["a"] == pytest.approx(3.0 * np.exp(30.0), rel=1e-6)
+
+
+def test_exponential_guess_falls_back_for_data_without_curvature():
+    from gnovi_plot.analysis.fitting import _exponential_guess
+
+    x = np.linspace(0, 10, 20)
+    for y in (np.full_like(x, 5.0), 2.0 * x + 1.0):
+        guess = _exponential_guess(x, y)
+        assert len(guess) == 3 and all(np.isfinite(guess))
+
+
 def test_gaussian_fit_recovers_known_parameters():
     x = np.linspace(-10, 10, 200)
     true_amplitude, true_mean, true_sigma, true_offset = 5.0, 1.5, 2.0, 0.3

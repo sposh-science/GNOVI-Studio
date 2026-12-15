@@ -106,7 +106,6 @@
       "settings": {
         "model": "exponential"
       },
-      "known_issue": "With its default initial guess, GNOVI Studio 1.0.0's exponential fit does not converge to this decay: for falling data the guess assumes a negative amplitude. The values above are the least-squares optimum.",
       "results": {
         "a": {
           "value": 49.79,
