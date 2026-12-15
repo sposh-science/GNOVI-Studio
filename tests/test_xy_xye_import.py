@@ -11,11 +11,14 @@ from pathlib import Path
 import pytest
 
 from gnovi_plot.data.importers.text_importer import (
+    NO_HEADER,
     SUPPORTED_EXTENSIONS,
+    WHITESPACE,
     DataImportError,
     detect_table_start,
     import_table,
     load_text_file,
+    parse_table,
 )
 
 
@@ -61,19 +64,79 @@ def test_xy_with_leading_comment_metadata_via_import_table(tmp_path):
     assert result.raw_header_lines == ["# Instrument: Lab Diffractometer", "# Radiation: Cu Ka1"]
 
 
-def test_headerless_xy_first_row_currently_becomes_a_header_known_limitation(tmp_path):
-    """KNOWN LIMITATION (pre-existing, not XRD-specific): a purely numeric,
-    headerless file loses its first row to being read as a column header
-    -- detect_table_start's own fallback ("first non-empty line is the
-    header") has no representation for "there is no header at all", for
-    ANY supported extension, not just .xy/.xye. This test documents the
-    current behavior so a future change to it is a deliberate decision,
-    not a silent regression; see PROJECT_GUIDE.md's XRD section."""
+# --- headerless files (#98) ----------------------------------------------
+#
+# A typical .xy/.xye export has no header line. Its first row is data and
+# must never be consumed as column names.
+
+
+@pytest.mark.parametrize(
+    ("name", "text", "columns"),
+    [
+        ("pattern.xy", "10.0 12.5\n10.1 13.0\n10.2 11.8\n", ["Column 1", "Column 2"]),
+        ("pattern.xye", "10.0 12.5 0.3\n10.1 13.0 0.31\n10.2 11.8 0.29\n", ["Column 1", "Column 2", "Column 3"]),
+        ("pattern.csv", "10.0,12.5\n10.1,13.0\n10.2,11.8\n", ["Column 1", "Column 2"]),
+        ("pattern.tsv", "10.0\t12.5\n10.1\t13.0\n10.2\t11.8\n", ["Column 1", "Column 2"]),
+        ("pattern.dat", "  10.0   12.5\n  10.1   13.0\n  10.2   11.8\n", ["Column 1", "Column 2"]),
+    ],
+)
+def test_headerless_file_keeps_every_row(tmp_path, name, text, columns):
+    path = tmp_path / name
+    path.write_text(text)
+
+    for df in (load_text_file(path), import_table(path).dataframe):
+        assert list(df.columns) == columns
+        assert len(df) == 3
+        assert df.iloc[0, 0] == pytest.approx(10.0)  # the first data row survives
+        assert df.iloc[0, 1] == pytest.approx(12.5)
+
+
+def test_headerless_detection_reports_no_header_row(tmp_path):
+    path = tmp_path / "pattern.xy"
+    path.write_text("\n10.0 12.5\n10.1 13.0\n10.2 11.8\n")
+
+    result = import_table(path)
+
+    assert result.header_row == NO_HEADER
+    assert result.data_start_row == 1  # the leading blank line is skipped
+    assert result.raw_header_lines == [""]
+    assert len(result.dataframe) == 3
+
+
+def test_negative_and_scientific_values_in_the_first_row_are_data(tmp_path):
+    path = tmp_path / "pattern.xy"
+    path.write_text("-1.5e-3 2E+02\n-1.4e-3 2.1E+02\n")
+
+    df = load_text_file(path)
+
+    assert len(df) == 2
+    assert df.iloc[0, 0] == pytest.approx(-1.5e-3)
+
+
+def test_a_text_header_is_still_used_as_column_names(tmp_path):
+    path = tmp_path / "pattern.xy"
+    path.write_text("2theta intensity\n10.0 12.5\n10.1 13.0\n")
+
+    result = import_table(path)
+
+    assert result.header_row == 0
+    assert list(result.dataframe.columns) == ["2theta", "intensity"]
+    assert list(load_text_file(path).columns) == ["2theta", "intensity"]
+
+
+def test_an_explicit_header_row_overrides_headerless_detection(tmp_path):
     path = tmp_path / "pattern.xy"
     path.write_text("10.0 12.5\n10.1 13.0\n10.2 11.8\n")
-    df = load_text_file(path)
-    assert len(df) == 2  # the first data row was consumed as the header
-    assert list(df.columns) == ["10.0", "12.5"]
+
+    result = import_table(path, header_row=0, data_start_row=1)
+
+    assert list(result.dataframe.columns) == ["10.0", "12.5"]
+    assert len(result.dataframe) == 2
+
+
+def test_parse_table_headerless_rejects_a_negative_data_start():
+    with pytest.raises(DataImportError):
+        parse_table(["1 2", "3 4"], WHITESPACE, NO_HEADER, -1)
 
 
 def test_unsupported_extension_still_rejected(tmp_path):

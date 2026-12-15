@@ -14,6 +14,8 @@ import pandas as pd
 # dedicated parser, just delimiter auto-detection same as any other
 # whitespace-separated file (see _detect_delimiter/resolve_delimiter, which
 # already handle a purely-numeric, headerless table via WHITESPACE).
+# A headerless file -- first non-empty row already numeric -- is read with
+# every row as data and generated column names (see NO_HEADER).
 SUPPORTED_EXTENSIONS = {".csv", ".txt", ".tsv", ".dat", ".xy", ".xye"}
 
 _EXPLICIT_DELIMITERS = {
@@ -26,6 +28,15 @@ _EXPLICIT_DELIMITERS = {
 WHITESPACE = "whitespace"
 
 DELIMITER_OPTIONS = ["Auto", "Comma", "Tab", "Semicolon", "Whitespace"]
+
+# `header_row` value meaning "the file has no header row": every row from
+# `data_start_row` on is data, and columns get `generated_column_names`.
+NO_HEADER = -1
+
+
+def generated_column_names(count: int) -> list[str]:
+    """Neutral names for the columns of a headerless file."""
+    return [f"Column {i + 1}" for i in range(count)]
 
 _DELIMITER_CHARS = {"comma": ",", "tab": "\t", "semicolon": ";"}
 
@@ -52,10 +63,13 @@ def load_text_file(path: str | Path) -> pd.DataFrame:
         delimiter = _detect_delimiter(path)
 
     try:
+        header = None if _first_row_is_numeric(path, delimiter) else "infer"
         if delimiter is None:
-            df = pd.read_csv(path, sep=r"\s+", engine="python")
+            df = pd.read_csv(path, sep=r"\s+", engine="python", header=header)
         else:
-            df = pd.read_csv(path, sep=delimiter, skipinitialspace=True)
+            df = pd.read_csv(path, sep=delimiter, skipinitialspace=True, header=header)
+        if header is None:
+            df.columns = generated_column_names(df.shape[1])
     except DataImportError:
         raise
     except Exception as exc:
@@ -65,6 +79,16 @@ def load_text_file(path: str | Path) -> pd.DataFrame:
         raise DataImportError(f"No tabular data found in '{path.name}'.")
 
     return df
+
+
+def _first_row_is_numeric(path: Path, delimiter: str | None) -> bool:
+    """True when the first non-empty line is entirely numeric: the file has
+    no header row, so that line is data, not column names."""
+    for line in read_raw_lines(path, max_lines=50):
+        cells = _tokenize(line, WHITESPACE if delimiter is None else delimiter)
+        if cells:
+            return all(_is_number(c) for c in cells)
+    return False
 
 
 def _detect_delimiter(path: Path) -> str | None:
@@ -158,6 +182,9 @@ def detect_table_start(
     even when preceded by free-form instrument metadata. This is only a
     convenience; callers (the Import Data dialog) must let the user override
     both rows explicitly.
+
+    When no such header exists and the first non-empty row is entirely
+    numeric, the file is headerless: returns ``(NO_HEADER, that row)``.
     """
     n = len(lines)
     for i in range(n):
@@ -179,7 +206,10 @@ def detect_table_start(
             return i, i + 1
 
     for i in range(n):
-        if lines[i].strip():
+        cells = _tokenize(lines[i], delimiter)
+        if cells:
+            if all(_is_number(c) for c in cells):
+                return NO_HEADER, i
             return i, min(i + 1, n)
     return 0, 0
 
@@ -212,7 +242,8 @@ def resolve_delimiter(lines: list[str], delimiter_option: str = "auto") -> str:
     best_score = -1.0
     for candidate in _AUTO_DELIMITER_CANDIDATES:
         header_row, data_start_row = detect_table_start(lines, candidate)
-        header_cols = len(_tokenize(lines[header_row], candidate)) if lines else 0
+        column_row = data_start_row if header_row == NO_HEADER else header_row
+        header_cols = len(_tokenize(lines[column_row], candidate)) if column_row < len(lines) else 0
         following = [
             _tokenize(lines[j], candidate) for j in range(data_start_row, min(data_start_row + 5, len(lines)))
         ]
@@ -233,12 +264,17 @@ def parse_table(lines: list[str], delimiter: str, header_row: int, data_start_ro
     """Parse only the selected header row + data rows into a DataFrame.
 
     Rows before `header_row` (instrument metadata, etc.) are never included.
+    With ``header_row=NO_HEADER`` every row from `data_start_row` on is data
+    and the columns get `generated_column_names`.
     """
     if not lines:
         raise DataImportError("No lines to parse.")
-    if header_row < 0 or header_row >= len(lines):
+    headerless = header_row == NO_HEADER
+    if not headerless and (header_row < 0 or header_row >= len(lines)):
         raise DataImportError(f"Header row {header_row} is out of range for this file.")
-    if data_start_row <= header_row:
+    if headerless and data_start_row < 0:
+        raise DataImportError(f"Data start row {data_start_row} is out of range for this file.")
+    if not headerless and data_start_row <= header_row:
         raise DataImportError("Data start row must be after the header row.")
     if data_start_row > len(lines):
         raise DataImportError(f"Data start row {data_start_row} is out of range for this file.")
@@ -247,15 +283,18 @@ def parse_table(lines: list[str], delimiter: str, header_row: int, data_start_ro
     if not data_lines:
         raise DataImportError("No data rows found after the selected data start row.")
 
-    text = "\n".join([lines[header_row], *data_lines])
+    text = "\n".join(data_lines if headerless else [lines[header_row], *data_lines])
+    header = None if headerless else "infer"
 
     try:
         if delimiter == WHITESPACE:
-            df = pd.read_csv(io.StringIO(text), sep=r"\s+", engine="python")
+            df = pd.read_csv(io.StringIO(text), sep=r"\s+", engine="python", header=header)
         else:
-            df = pd.read_csv(io.StringIO(text), sep=delimiter, skipinitialspace=True)
+            df = pd.read_csv(io.StringIO(text), sep=delimiter, skipinitialspace=True, header=header)
     except Exception as exc:
         raise DataImportError(f"Failed to parse table: {exc}") from exc
+    if headerless:
+        df.columns = generated_column_names(df.shape[1])
 
     df = df.dropna(how="all").reset_index(drop=True)
     if df.shape[1] == 0 or df.shape[0] == 0:
@@ -295,7 +334,7 @@ def import_table(
             data_start_row = detected_data_start
 
     dataframe = parse_table(lines, delimiter, header_row, data_start_row)
-    raw_header_lines = list(lines[:header_row])
+    raw_header_lines = list(lines[: data_start_row if header_row == NO_HEADER else header_row])
 
     return ImportResult(
         dataframe=dataframe,

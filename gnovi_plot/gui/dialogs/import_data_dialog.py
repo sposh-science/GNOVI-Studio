@@ -4,6 +4,7 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
+    QCheckBox,
     QComboBox,
     QDialog,
     QDialogButtonBox,
@@ -20,6 +21,7 @@ from PySide6.QtWidgets import (
 
 from gnovi_plot.data.importers.text_importer import (
     DELIMITER_OPTIONS,
+    NO_HEADER,
     DataImportError,
     ImportResult,
     detect_table_start,
@@ -58,6 +60,15 @@ class ImportDataDialog(QDialog):
         self.header_row_spin.setMinimum(0)
         self.header_row_spin.setMaximum(max(len(self._lines) - 1, 0))
 
+        # A headerless file (first row already numeric, e.g. a typical .xy
+        # pattern) has no header row at all: every row is data and the
+        # columns get generated names.
+        self.no_header_check = QCheckBox("No header row")
+        self.no_header_check.setToolTip(
+            "The file has no column-name row: every row from the data start row on is data, "
+            "and the columns are named Column 1, Column 2, ..."
+        )
+
         self.data_start_row_spin = QSpinBox()
         self.data_start_row_spin.setMinimum(0)
         self.data_start_row_spin.setMaximum(len(self._lines))
@@ -85,6 +96,7 @@ class ImportDataDialog(QDialog):
         controls.addWidget(self.delimiter_combo)
         controls.addWidget(QLabel("Header row:"))
         controls.addWidget(self.header_row_spin)
+        controls.addWidget(self.no_header_check)
         controls.addWidget(QLabel("Data start row:"))
         controls.addWidget(self.data_start_row_spin)
         controls.addStretch(1)
@@ -118,6 +130,7 @@ class ImportDataDialog(QDialog):
 
         self.delimiter_combo.currentTextChanged.connect(self._refresh_preview)
         self.header_row_spin.valueChanged.connect(self._on_header_row_changed)
+        self.no_header_check.toggled.connect(self._on_no_header_toggled)
         self.data_start_row_spin.valueChanged.connect(self._refresh_preview)
         self.raw_table.currentCellChanged.connect(self._on_raw_row_clicked)
 
@@ -126,13 +139,35 @@ class ImportDataDialog(QDialog):
     def _auto_detect_and_apply(self) -> None:
         delimiter = resolve_delimiter(self._lines, "auto")
         header_row, data_start_row = detect_table_start(self._lines, delimiter)
-        self.header_row_spin.blockSignals(True)
-        self.data_start_row_spin.blockSignals(True)
-        self.header_row_spin.setValue(header_row)
+        headerless = header_row == NO_HEADER
+        for widget in (self.header_row_spin, self.data_start_row_spin, self.no_header_check):
+            widget.blockSignals(True)
+        self.no_header_check.setChecked(headerless)
+        self.header_row_spin.setEnabled(not headerless)
+        if not headerless:
+            self.header_row_spin.setValue(header_row)
         self.data_start_row_spin.setValue(data_start_row)
-        self.header_row_spin.blockSignals(False)
-        self.data_start_row_spin.blockSignals(False)
+        for widget in (self.header_row_spin, self.data_start_row_spin, self.no_header_check):
+            widget.blockSignals(False)
         self._refresh_preview()
+
+    def _on_no_header_toggled(self, checked: bool) -> None:
+        self.header_row_spin.setEnabled(not checked)
+        header = self.header_row_spin.value()
+        start = self.data_start_row_spin.value()
+        new_start = start
+        if checked and start == header + 1:
+            new_start = header  # the former header row is data now
+        elif not checked and start <= header:
+            new_start = header + 1
+        if new_start != start:
+            self.data_start_row_spin.blockSignals(True)
+            self.data_start_row_spin.setValue(new_start)
+            self.data_start_row_spin.blockSignals(False)
+        self._refresh_preview()
+
+    def _header_row(self) -> int:
+        return NO_HEADER if self.no_header_check.isChecked() else self.header_row_spin.value()
 
     def _on_header_row_changed(self, value: int) -> None:
         # Keep data start row valid (after the header) unless the user has
@@ -146,6 +181,8 @@ class ImportDataDialog(QDialog):
     def _on_raw_row_clicked(self, row: int, *_args) -> None:
         if row < 0:
             return
+        # Choosing a row as the header means the file has one.
+        self.no_header_check.setChecked(False)
         self.header_row_spin.setValue(row)
 
     def _delimiter_option(self) -> str:
@@ -156,7 +193,7 @@ class ImportDataDialog(QDialog):
             result = import_table(
                 self.path,
                 delimiter_option=self._delimiter_option(),
-                header_row=self.header_row_spin.value(),
+                header_row=self._header_row(),
                 data_start_row=self.data_start_row_spin.value(),
             )
         except DataImportError as exc:
