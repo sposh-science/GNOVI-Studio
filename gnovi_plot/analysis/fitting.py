@@ -270,6 +270,55 @@ def _exponential_func(x: np.ndarray, a: float, b: float, c: float) -> np.ndarray
 
 
 def _exponential_guess(x: np.ndarray, y: np.ndarray) -> list[float]:
+    """Initial (a, b, c) for ``y = a·exp(b·x) + c``.
+
+    Uses the integral linearization of the model: since
+    ``dy/dx = b·(y − c)``, integrating from the first point gives
+    ``y − y₀ = b·S(x) − b·c·(x − x₀)`` with ``S`` the running integral of
+    ``y``. That is linear in ``b`` and ``b·c``, so one least-squares solve
+    estimates ``b`` and ``c`` with no prior assumption about the curve's
+    shape, and a second linear solve on ``exp(b·x)`` gives ``a`` (and
+    refines ``c``). All four shapes -- decay (a>0, b<0), growth (a>0, b>0),
+    saturating rise (a<0, b<0) and accelerating fall (a<0, b>0) -- get a
+    starting point near the optimum, and integration averages out noise.
+    Falls back to the shape heuristic below when the data cannot support
+    the estimate (for example flat or linear data, where b ≈ 0)."""
+    estimate = _exponential_integral_guess(x, y)
+    if estimate is not None:
+        return estimate
+    return _exponential_heuristic_guess(x, y)
+
+
+def _exponential_integral_guess(x: np.ndarray, y: np.ndarray) -> list[float] | None:
+    order = np.argsort(x, kind="stable")
+    xs, ys = x[order], y[order]
+    dx = np.diff(xs)
+    if xs.size < 4 or not np.any(dx > 0):
+        return None
+    running_integral = np.concatenate([[0.0], np.cumsum(dx * (ys[1:] + ys[:-1]) / 2.0)])
+    design = np.column_stack([running_integral, xs - xs[0], np.ones_like(xs)])
+    try:
+        (b, minus_bc, _intercept), *_ = np.linalg.lstsq(design, ys - ys[0], rcond=None)
+    except np.linalg.LinAlgError:
+        return None
+    x_span = float(xs[-1] - xs[0])
+    # |b|·span below ~1e-6 is indistinguishable from a straight line.
+    if not np.isfinite(b) or abs(b) * x_span < 1e-6:
+        return None
+    with np.errstate(over="ignore", under="ignore", invalid="ignore"):
+        growth = np.exp(b * xs)
+        if not np.all(np.isfinite(growth)):
+            return None
+        try:
+            (a, c), *_ = np.linalg.lstsq(np.column_stack([growth, np.ones_like(xs)]), ys, rcond=None)
+        except np.linalg.LinAlgError:
+            return None
+    if not (np.isfinite(a) and np.isfinite(c)) or a == 0.0:
+        return None
+    return [float(a), float(b), float(c)]
+
+
+def _exponential_heuristic_guess(x: np.ndarray, y: np.ndarray) -> list[float]:
     y_span = float(np.ptp(y)) or 1.0
     rising = (y[-1] - y[0]) >= 0
     a0 = y_span if rising else -y_span
