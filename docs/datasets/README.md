@@ -61,8 +61,9 @@ must be updated) as soon as the defect is fixed. A reference with
   `tests/test_cv_peaks.py`, `tests/test_cv_couple_assignment.py`,
   `tests/test_cv_analysis_workspace_gui.py`.
 - Files must import with GNOVI Studio's importer and the documented column
-  names. `.xy` files need a header line, because the importer uses the
-  first line as column names.
+  names. Give every file a header line, `.xy` included: a headerless file
+  imports with generated names (`Column 1`, `Column 2`, ...), which the
+  manual's instructions should not depend on.
 - To add a domain:
   1. Create its directory with these three kinds of file.
   2. Add the domain to `DOMAINS` in `tests/docs_datasets.py` and

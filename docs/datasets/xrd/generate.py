@@ -97,8 +97,8 @@ def build_patterns() -> dict[str, tuple[np.ndarray, np.ndarray]]:
 def write(directory: Path = _HERE) -> list[Path]:
     """Write both patterns into ``directory`` and return their paths.
 
-    A header line names the columns: the importer takes the first line of
-    a file as its column names."""
+    A header line gives the columns meaningful names; without one the
+    importer would name them Column 1 and Column 2."""
     paths = []
     for name, (x, counts) in build_patterns().items():
         lines = ["TwoTheta Intensity"] + [f"{tt:.2f} {int(c)}" for tt, c in zip(x, counts)]
