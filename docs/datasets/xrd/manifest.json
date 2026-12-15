@@ -1,0 +1,187 @@
+{
+  "domain": "xrd",
+  "title": "X-ray diffraction",
+  "chapter": "ch-xrd",
+  "generator": "generate.py",
+  "summary": "Powder patterns of a hypothetical face-centred cubic phase. Peak positions follow Bragg's law for Cu Kα1 radiation only (no Kα2 doublet). Peaks are area-normalized pseudo-Voigt profiles on a smooth background, with Poisson counting noise. The two patterns differ only in peak width.",
+  "seed": 20261215,
+  "parameters": {
+    "wavelength": {
+      "value": 1.540562,
+      "unit": "Å",
+      "description": "Cu Kα1 wavelength"
+    },
+    "lattice_a": {
+      "value": 4.0,
+      "unit": "Å",
+      "description": "Cubic lattice parameter"
+    },
+    "reflections": {
+      "value": [
+        "111",
+        "200",
+        "220",
+        "311",
+        "222"
+      ],
+      "unit": "",
+      "description": "Reflections (hkl) included"
+    },
+    "areas": {
+      "value": [
+        600.0,
+        280.0,
+        160.0,
+        170.0,
+        50.0
+      ],
+      "unit": "counts·°",
+      "description": "Integrated peak areas, in reflection order"
+    },
+    "eta": {
+      "value": 0.5,
+      "unit": "",
+      "description": "Pseudo-Voigt Lorentzian fraction (0 = Gaussian, 1 = Lorentzian)"
+    },
+    "fwhm_as_prepared": {
+      "value": 0.25,
+      "unit": "° 2θ",
+      "description": "Peak FWHM in the as-prepared pattern"
+    },
+    "fwhm_annealed": {
+      "value": 0.12,
+      "unit": "° 2θ",
+      "description": "Peak FWHM in the annealed pattern"
+    },
+    "two_theta_min": {
+      "value": 20.0,
+      "unit": "° 2θ",
+      "description": "Scan start"
+    },
+    "two_theta_max": {
+      "value": 90.0,
+      "unit": "° 2θ",
+      "description": "Scan end"
+    },
+    "two_theta_step": {
+      "value": 0.02,
+      "unit": "° 2θ",
+      "description": "Scan step"
+    },
+    "background_constant": {
+      "value": 30.0,
+      "unit": "counts",
+      "description": "Constant background level"
+    },
+    "background_amplitude": {
+      "value": 120.0,
+      "unit": "counts",
+      "description": "Amplitude of the decaying low-angle background"
+    },
+    "background_decay": {
+      "value": 15.0,
+      "unit": "° 2θ",
+      "description": "Decay length of the low-angle background"
+    }
+  },
+  "files": [
+    {
+      "name": "xrd_fcc_as_prepared.xy",
+      "description": "As-prepared pattern with broader peaks (FWHM 0.25°).",
+      "columns": [
+        "TwoTheta",
+        "Intensity"
+      ]
+    },
+    {
+      "name": "xrd_fcc_annealed.xy",
+      "description": "Annealed pattern with narrower peaks (FWHM 0.12°), same positions and areas. Use with the as-prepared pattern for stacked plots.",
+      "columns": [
+        "TwoTheta",
+        "Intensity"
+      ]
+    }
+  ],
+  "reference_results": [
+    {
+      "id": "detect-as-prepared",
+      "file": "xrd_fcc_as_prepared.xy",
+      "analysis": "xrd_detect",
+      "settings": {
+        "input": "raw",
+        "prominence": 100
+      },
+      "results": {
+        "peak_count": {
+          "value": 5,
+          "tolerance": 0,
+          "unit": ""
+        },
+        "peak_positions": {
+          "value": [
+            38.96,
+            45.3,
+            65.98,
+            79.36,
+            83.64
+          ],
+          "tolerance": 0.021,
+          "unit": "° 2θ",
+          "truth": "peak_positions",
+          "true_tolerance": 0.05
+        }
+      }
+    },
+    {
+      "id": "fit-111-as-prepared",
+      "file": "xrd_fcc_as_prepared.xy",
+      "analysis": "xrd_peak_fit",
+      "settings": {
+        "window": [
+          38.0,
+          40.0
+        ],
+        "model": "pseudo_voigt",
+        "baseline": "linear",
+        "radiation": "cu_ka1"
+      },
+      "results": {
+        "center": {
+          "value": 38.9678,
+          "tolerance": 0.0001,
+          "unit": "° 2θ",
+          "truth": "center_111",
+          "true_tolerance": 0.002
+        },
+        "fwhm": {
+          "value": 0.2487,
+          "tolerance": 0.0001,
+          "unit": "° 2θ",
+          "truth": "fwhm_as_prepared",
+          "true_tolerance": 0.005
+        },
+        "eta": {
+          "value": 0.499,
+          "tolerance": 0.001,
+          "unit": "",
+          "truth": "eta",
+          "true_tolerance": 0.05
+        },
+        "area": {
+          "value": 600.6,
+          "tolerance": 0.1,
+          "unit": "counts·°",
+          "truth": "area_111",
+          "true_tolerance": 15
+        },
+        "d_spacing": {
+          "value": 2.3094,
+          "tolerance": 0.0001,
+          "unit": "Å",
+          "truth": "d_111",
+          "true_tolerance": 0.0002
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,205 @@
+{
+  "domain": "fitting",
+  "title": "Curve fitting",
+  "chapter": "ch-curve-fitting",
+  "generator": "generate.py",
+  "summary": "Data that follow GNOVI Studio's exponential, Gaussian and polynomial fit models exactly, plus seeded Gaussian noise.",
+  "seed": 20261218,
+  "parameters": {
+    "decay_a": {
+      "value": 50.0,
+      "unit": "mV",
+      "description": "Exponential: a in y = a·exp(b·x) + c"
+    },
+    "decay_b": {
+      "value": -0.4,
+      "unit": "1/s",
+      "description": "Exponential: b (decay time τ = −1/b = 2.5 s)"
+    },
+    "decay_c": {
+      "value": 5.0,
+      "unit": "mV",
+      "description": "Exponential: c"
+    },
+    "decay_noise": {
+      "value": 0.5,
+      "unit": "mV",
+      "description": "Exponential: noise standard deviation"
+    },
+    "gauss_amplitude": {
+      "value": 10.0,
+      "unit": "a.u.",
+      "description": "Gaussian: amplitude"
+    },
+    "gauss_mean": {
+      "value": 5.0,
+      "unit": "mm",
+      "description": "Gaussian: mean"
+    },
+    "gauss_sigma": {
+      "value": 0.8,
+      "unit": "mm",
+      "description": "Gaussian: sigma"
+    },
+    "gauss_offset": {
+      "value": 1.0,
+      "unit": "a.u.",
+      "description": "Gaussian: offset"
+    },
+    "gauss_noise": {
+      "value": 0.2,
+      "unit": "a.u.",
+      "description": "Gaussian: noise standard deviation"
+    },
+    "quad_c0": {
+      "value": 1.0,
+      "unit": "a.u.",
+      "description": "Polynomial: c0 in y = c0 + c1·x + c2·x²"
+    },
+    "quad_c1": {
+      "value": -2.0,
+      "unit": "a.u./mM",
+      "description": "Polynomial: c1"
+    },
+    "quad_c2": {
+      "value": 0.5,
+      "unit": "a.u./mM²",
+      "description": "Polynomial: c2"
+    },
+    "quad_noise": {
+      "value": 0.3,
+      "unit": "a.u.",
+      "description": "Polynomial: noise standard deviation"
+    }
+  },
+  "files": [
+    {
+      "name": "exponential_decay.csv",
+      "description": "An exponential decay towards a constant level, 0–15 s.",
+      "columns": [
+        "Time (s)",
+        "Signal (mV)"
+      ]
+    },
+    {
+      "name": "gaussian_peak.csv",
+      "description": "A single Gaussian peak on a constant offset, 0–10 mm.",
+      "columns": [
+        "Position (mm)",
+        "Intensity (a.u.)"
+      ]
+    },
+    {
+      "name": "quadratic_response.csv",
+      "description": "A quadratic response curve, 0–10 mM.",
+      "columns": [
+        "Concentration (mM)",
+        "Response (a.u.)"
+      ]
+    }
+  ],
+  "reference_results": [
+    {
+      "id": "exponential",
+      "file": "exponential_decay.csv",
+      "analysis": "curve_fit",
+      "settings": {
+        "model": "exponential"
+      },
+      "known_issue": "With its default initial guess, GNOVI Studio 1.0.0's exponential fit does not converge to this decay: for falling data the guess assumes a negative amplitude. The values above are the least-squares optimum.",
+      "results": {
+        "a": {
+          "value": 49.79,
+          "tolerance": 0.01,
+          "unit": "mV",
+          "truth": "decay_a",
+          "true_tolerance": 0.6
+        },
+        "b": {
+          "value": -0.3952,
+          "tolerance": 0.0001,
+          "unit": "1/s",
+          "truth": "decay_b",
+          "true_tolerance": 0.01
+        },
+        "c": {
+          "value": 4.959,
+          "tolerance": 0.001,
+          "unit": "mV",
+          "truth": "decay_c",
+          "true_tolerance": 0.2
+        }
+      }
+    },
+    {
+      "id": "gaussian",
+      "file": "gaussian_peak.csv",
+      "analysis": "curve_fit",
+      "settings": {
+        "model": "gaussian"
+      },
+      "results": {
+        "amplitude": {
+          "value": 9.896,
+          "tolerance": 0.001,
+          "unit": "a.u.",
+          "truth": "gauss_amplitude",
+          "true_tolerance": 0.15
+        },
+        "mean": {
+          "value": 5.0012,
+          "tolerance": 0.0001,
+          "unit": "mm",
+          "truth": "gauss_mean",
+          "true_tolerance": 0.015
+        },
+        "sigma": {
+          "value": 0.7986,
+          "tolerance": 0.0001,
+          "unit": "mm",
+          "truth": "gauss_sigma",
+          "true_tolerance": 0.015
+        },
+        "offset": {
+          "value": 1.034,
+          "tolerance": 0.001,
+          "unit": "a.u.",
+          "truth": "gauss_offset",
+          "true_tolerance": 0.06
+        }
+      }
+    },
+    {
+      "id": "quadratic",
+      "file": "quadratic_response.csv",
+      "analysis": "curve_fit",
+      "settings": {
+        "model": "polynomial",
+        "degree": 2
+      },
+      "results": {
+        "c0": {
+          "value": 0.999,
+          "tolerance": 0.001,
+          "unit": "a.u.",
+          "truth": "quad_c0",
+          "true_tolerance": 0.45
+        },
+        "c1": {
+          "value": -1.961,
+          "tolerance": 0.001,
+          "unit": "a.u./mM",
+          "truth": "quad_c1",
+          "true_tolerance": 0.2
+        },
+        "c2": {
+          "value": 0.4954,
+          "tolerance": 0.0001,
+          "unit": "a.u./mM²",
+          "truth": "quad_c2",
+          "true_tolerance": 0.02
+        }
+      }
+    }
+  ]
+}

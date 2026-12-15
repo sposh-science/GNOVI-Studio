@@ -3,7 +3,7 @@ candidate model, sign-convention-aware detection, the local-linear
 baseline primitive, quantitative peak measurement, and couple metrics.
 
 Scientific ground truth is the explicit synthetic model in
-``tests/data/generate_synthetic_cv.py`` -- the tests re-derive expected
+``docs/datasets/cv/generate.py`` -- the tests re-derive expected
 peak potentials / ΔEp / E½ / peak currents from its documented constants,
 never from a hard-coded textbook number.
 """
@@ -39,7 +39,9 @@ from gnovi_plot.modules.electrochemistry.cv import (
     measure_peak,
     pair_cycles,
 )
-from tests.data import generate_synthetic_cv as model
+from tests.docs_datasets import load_generator
+
+model = load_generator("cv")
 
 _DATA = Path(__file__).resolve().parent / "data"
 _STEP = model.STEP
@@ -138,7 +140,7 @@ def test_cv_peak_seed_enabled_flag_is_soft_exclude():
 
 
 def _reversible_arrays():
-    df = pd.read_csv(_DATA / "synthetic_cv_reversible.csv")
+    df = pd.read_csv(model._HERE / model.REVERSIBLE_FILE)
     return df["Potential/V"].to_numpy(), df["Current/A"].to_numpy()
 
 
@@ -270,7 +272,7 @@ def test_measure_peak_baseline_corrected_recovers_true_faradaic_current_on_slope
     """Fixture B: a real sloping charging background. The RAW extremum is
     badly biased; a local-linear baseline recovers the known faradaic peak
     current within tolerance."""
-    df = pd.read_csv(_DATA / "synthetic_cv_sloped_background.csv")
+    df = pd.read_csv(model._HERE / model.SLOPED_FILE)
     e, i = df["Potential/V"].to_numpy(), df["Current/A"].to_numpy()
     rising = next(s for s in segment_sweeps(e) if s.direction == SWEEP_RISING)
 

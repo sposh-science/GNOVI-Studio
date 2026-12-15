@@ -1,0 +1,162 @@
+{
+  "domain": "raman",
+  "title": "Raman spectroscopy",
+  "chapter": "ch-raman",
+  "generator": "generate.py",
+  "summary": "A Raman spectrum of a hypothetical material: five Lorentzian bands on a broad fluorescence background, with Poisson counting noise.",
+  "seed": 20261216,
+  "parameters": {
+    "shift_min": {
+      "value": 150.0,
+      "unit": "cm⁻¹",
+      "description": "Spectrum start"
+    },
+    "shift_max": {
+      "value": 1800.0,
+      "unit": "cm⁻¹",
+      "description": "Spectrum end"
+    },
+    "shift_step": {
+      "value": 1.0,
+      "unit": "cm⁻¹",
+      "description": "Sampling step"
+    },
+    "band_centers": {
+      "value": [
+        302.0,
+        518.0,
+        975.0,
+        1342.0,
+        1585.0
+      ],
+      "unit": "cm⁻¹",
+      "description": "Band positions"
+    },
+    "band_fwhm": {
+      "value": [
+        14.0,
+        9.0,
+        18.0,
+        40.0,
+        28.0
+      ],
+      "unit": "cm⁻¹",
+      "description": "Band full widths at half maximum (Lorentzian)"
+    },
+    "band_heights": {
+      "value": [
+        800.0,
+        4000.0,
+        1200.0,
+        1800.0,
+        2600.0
+      ],
+      "unit": "counts",
+      "description": "Band peak heights above the background"
+    },
+    "fluorescence_offset": {
+      "value": 500.0,
+      "unit": "counts",
+      "description": "Constant part of the background"
+    },
+    "fluorescence_amplitude": {
+      "value": 1500.0,
+      "unit": "counts",
+      "description": "Amplitude of the broad fluorescence background"
+    },
+    "fluorescence_center": {
+      "value": 1400.0,
+      "unit": "cm⁻¹",
+      "description": "Centre of the fluorescence background"
+    },
+    "fluorescence_width": {
+      "value": 650.0,
+      "unit": "cm⁻¹",
+      "description": "Width (1/e half-width) of the fluorescence background"
+    }
+  },
+  "files": [
+    {
+      "name": "raman_fluorescence_background.csv",
+      "description": "Spectrum with five bands on a strong, sloping fluorescence background.",
+      "columns": [
+        "Raman shift (cm-1)",
+        "Intensity (counts)"
+      ]
+    }
+  ],
+  "reference_results": [
+    {
+      "id": "detect-smoothed",
+      "file": "raman_fluorescence_background.csv",
+      "analysis": "raman_detect",
+      "settings": {
+        "background": "none",
+        "smoothing": {
+          "window_length": 11,
+          "polyorder": 3
+        },
+        "prominence": 200
+      },
+      "results": {
+        "peak_count": {
+          "value": 5,
+          "tolerance": 0,
+          "unit": ""
+        },
+        "peak_positions": {
+          "value": [
+            302.0,
+            518.0,
+            975.0,
+            1343.0,
+            1585.0
+          ],
+          "tolerance": 1.01,
+          "unit": "cm⁻¹",
+          "truth": "band_centers",
+          "true_tolerance": 2.0
+        }
+      }
+    },
+    {
+      "id": "detect-arpls-smoothed",
+      "file": "raman_fluorescence_background.csv",
+      "analysis": "raman_detect",
+      "requires": [
+        "pybaselines"
+      ],
+      "settings": {
+        "background": {
+          "method": "arpls",
+          "lam": 100000.0
+        },
+        "smoothing": {
+          "window_length": 11,
+          "polyorder": 3
+        },
+        "prominence": 200
+      },
+      "results": {
+        "peak_count": {
+          "value": 5,
+          "tolerance": 0,
+          "unit": ""
+        },
+        "peak_positions": {
+          "value": [
+            302.0,
+            518.0,
+            975.0,
+            1343.0,
+            1585.0
+          ],
+          "tolerance": 1.01,
+          "unit": "cm⁻¹",
+          "truth": "band_centers",
+          "true_tolerance": 2.0
+        }
+      }
+    }
+  ]
+}

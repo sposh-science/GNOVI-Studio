@@ -15,3 +15,9 @@ This chapter is being written for the {{ app }} {{ version }} manual.
 % - I-V: ohmic resistor, then a non-ohmic device
 % - Exponential decay fit with residuals
 % - Multi-panel figure
+
+```{toctree}
+:hidden:
+
+datasets
+```

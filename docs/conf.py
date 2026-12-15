@@ -45,11 +45,12 @@ version = ".".join(release.split(".")[:2])
 extensions = [
     "myst_parser",
     "gnovi_docs",
+    "gnovi_datasets",
 ]
 
 source_suffix = {".md": "markdown"}
 root_doc = "index"
-exclude_patterns = ["_build", "README.md", "datasets/**/README.md", "Thumbs.db", ".DS_Store"]
+exclude_patterns = ["_build", "README.md", "datasets/**", "Thumbs.db", ".DS_Store"]
 templates_path = []
 
 # Warnings are errors in CI (-W); keep references strict.

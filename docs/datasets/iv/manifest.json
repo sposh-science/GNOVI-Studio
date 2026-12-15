@@ -1,0 +1,178 @@
+{
+  "domain": "iv",
+  "title": "Electrical characterization (I–V)",
+  "chapter": "ch-iv",
+  "generator": "generate.py",
+  "summary": "Current-voltage sweeps of an ohmic resistor and of a non-ohmic device whose conductance rises with voltage, with Gaussian current noise.",
+  "seed": 20261217,
+  "parameters": {
+    "resistance": {
+      "value": 1000.0,
+      "unit": "Ω",
+      "description": "Resistance of the ohmic resistor"
+    },
+    "resistor_offset_current": {
+      "value": 0.002,
+      "unit": "mA",
+      "description": "Offset current I₀ of the resistor measurement"
+    },
+    "resistor_v_max": {
+      "value": 1.0,
+      "unit": "V",
+      "description": "Sweep amplitude: 0 → +V → −V → 0"
+    },
+    "resistor_v_step": {
+      "value": 0.02,
+      "unit": "V",
+      "description": "Voltage step"
+    },
+    "resistor_noise": {
+      "value": 0.002,
+      "unit": "mA",
+      "description": "Standard deviation of the current noise"
+    },
+    "device_g0": {
+      "value": 0.0002,
+      "unit": "S",
+      "description": "Low-field conductance G₀ of the non-ohmic device"
+    },
+    "device_k": {
+      "value": 0.0002,
+      "unit": "A/V³",
+      "description": "Cubic coefficient: I = G₀·V + k·V³"
+    },
+    "device_v_max": {
+      "value": 2.0,
+      "unit": "V",
+      "description": "Single sweep from −V to +V"
+    },
+    "device_v_step": {
+      "value": 0.01,
+      "unit": "V",
+      "description": "Voltage step"
+    },
+    "device_noise": {
+      "value": 0.5,
+      "unit": "µA",
+      "description": "Standard deviation of the current noise"
+    }
+  },
+  "files": [
+    {
+      "name": "iv_ohmic_resistor.csv",
+      "description": "A 1 kΩ resistor swept 0 → +1 V → −1 V → 0 V (forward and reverse sweeps), current in mA.",
+      "columns": [
+        "Voltage (V)",
+        "Current (mA)"
+      ]
+    },
+    {
+      "name": "iv_nonohmic_device.csv",
+      "description": "A non-ohmic device swept once from −2 V to +2 V, current in µA. Linear only near 0 V.",
+      "columns": [
+        "Voltage (V)",
+        "Current (µA)"
+      ]
+    }
+  ],
+  "reference_results": [
+    {
+      "id": "resistor-all-points",
+      "file": "iv_ohmic_resistor.csv",
+      "analysis": "iv_linear",
+      "settings": {
+        "voltage_unit": "V",
+        "current_unit": "mA",
+        "window": null,
+        "fit_mode": "ordinary"
+      },
+      "results": {
+        "resistance_ohm": {
+          "value": 999.86,
+          "tolerance": 0.01,
+          "unit": "Ω",
+          "truth": "resistance_ohm",
+          "true_tolerance": 1.0
+        },
+        "resistance_stderr_ohm": {
+          "value": 0.243,
+          "tolerance": 0.001,
+          "unit": "Ω"
+        },
+        "offset_current_a": {
+          "value": 2.1e-06,
+          "tolerance": 1e-08,
+          "unit": "A",
+          "truth": "offset_current_a",
+          "true_tolerance": 5e-07
+        },
+        "n_points": {
+          "value": 201,
+          "tolerance": 0,
+          "unit": ""
+        },
+        "sweep_directions_combined": {
+          "value": true,
+          "tolerance": 0,
+          "unit": ""
+        }
+      }
+    },
+    {
+      "id": "device-window-0p1",
+      "file": "iv_nonohmic_device.csv",
+      "analysis": "iv_linear",
+      "settings": {
+        "voltage_unit": "V",
+        "current_unit": "µA",
+        "window": [
+          -0.1,
+          0.1
+        ],
+        "fit_mode": "ordinary"
+      },
+      "results": {
+        "conductance_s": {
+          "value": 0.0002028,
+          "tolerance": 1e-07,
+          "unit": "S",
+          "truth": "device_g0_s",
+          "true_tolerance": 1e-05
+        },
+        "resistance_ohm": {
+          "value": 4931,
+          "tolerance": 1,
+          "unit": "Ω"
+        },
+        "n_points": {
+          "value": 21,
+          "tolerance": 0,
+          "unit": ""
+        }
+      }
+    },
+    {
+      "id": "device-all-points",
+      "file": "iv_nonohmic_device.csv",
+      "analysis": "iv_linear",
+      "settings": {
+        "voltage_unit": "V",
+        "current_unit": "µA",
+        "window": null,
+        "fit_mode": "ordinary"
+      },
+      "results": {
+        "resistance_ohm": {
+          "value": 1465,
+          "tolerance": 1,
+          "unit": "Ω"
+        },
+        "r_squared": {
+          "value": 0.913,
+          "tolerance": 0.001,
+          "unit": ""
+        }
+      }
+    }
+  ]
+}

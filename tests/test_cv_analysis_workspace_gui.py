@@ -27,7 +27,9 @@ from gnovi_plot.modules.electrochemistry.cv import PROCESS_ANODIC, PROCESS_CATHO
 from gnovi_plot.modules.electrochemistry.results import CVCycleAnalysisResult
 from gnovi_plot.plotting.figure import GnoviFigure, Panel3D
 from gnovi_plot.plotting.series import PlotSeries
-from tests.data import generate_synthetic_cv as model
+from tests.docs_datasets import load_generator
+
+model = load_generator("cv")
 
 
 def _cv_dataset(name="cv run") -> Dataset:
