@@ -450,3 +450,47 @@ def test_export_dialog_default_settings_produce_uncropped_output(qapp, tmp_path,
         img = Image.open(out_path)
         assert img.size == (round(expected_w_in * dpi), round(expected_h_in * dpi))
     window.close()
+
+@pytest.mark.parametrize("field", ["xlabel", "ylabel", "panel_label", "legend"])
+@pytest.mark.parametrize("target", ["preview", "export"])
+def test_invalid_mathtext_does_not_prevent_drawing(field, target, gui_widget, tmp_path):
+    from gnovi_plot.gui.widgets.plot_canvas import PlotCanvas
+
+    broken = r"$\frac{a$"
+    figure = GnoviFigure()
+    figure.panel_labels_visible = True
+    panel = figure.active_panel
+    panel.legend_visible = True
+    panel.add_series(PlotSeries.line(
+        _dataset(), "x", "y", label=broken if field == "legend" else "Series A",
+    ))
+    if field != "legend":
+        setattr(panel, field, broken)
+    # A valid formula beside the invalid label must still be rendered as math.
+    panel.title = "$x^2$"
+
+    if target == "preview":
+        canvas = gui_widget(PlotCanvas())
+        canvas.resize(400, 300)
+        canvas.render(figure)
+        ax = canvas.axes_list[0]
+        artists = {
+            "xlabel": ax.xaxis.label,
+            "ylabel": ax.yaxis.label,
+            "panel_label": ax.texts[0] if field == "panel_label" else None,
+            "legend": ax.get_legend().get_texts()[0],
+        }
+        assert artists[field].get_text() == broken
+        assert not artists[field].get_parse_math()
+        assert ax.title.get_parse_math()
+        assert len(ax.lines) == 1
+        if field in ("xlabel", "ylabel"):
+            setattr(panel, field, "$y^2$")
+            canvas.render(figure)
+            axis = ax.xaxis if field == "xlabel" else ax.yaxis
+            assert axis.label.get_text() == "$y^2$"
+            assert axis.label.get_parse_math()
+    else:
+        output = tmp_path / "plot.png"
+        export_figure(figure, output)
+        assert output.read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
