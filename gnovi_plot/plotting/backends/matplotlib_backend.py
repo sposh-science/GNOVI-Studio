@@ -4,8 +4,11 @@ from collections.abc import Sequence
 
 import matplotlib
 from matplotlib.axes import Axes
+from matplotlib.cbook import is_math_text
 from matplotlib.colors import to_rgb, to_rgba
 from matplotlib.figure import Figure as MplFigure
+from matplotlib.mathtext import MathTextParser
+from matplotlib.text import Text
 from matplotlib.ticker import MultipleLocator
 
 from gnovi_plot.data.numeric import numeric_column, numeric_xy, numeric_xyz
@@ -65,6 +68,34 @@ _DARK_CHROME = {
     "legend_bg": "#25262d",
     "legend_edge": "#5a5d68",
 }
+
+
+_MATHTEXT_PARSER = MathTextParser("path")
+
+
+def _show_invalid_math_as_text(*artists: Text) -> None:
+    """Treat malformed formulas as literal text without changing the model."""
+    for artist in artists:
+        # Axis label artists can survive redraws. Restore the configured
+        # default after a user corrects a previously invalid formula.
+        artist.set_parse_math(matplotlib.rcParams["text.parse_math"])
+        if not artist.get_parse_math() or artist.get_usetex():
+            continue
+        # Matplotlib parses each line separately during layout.
+        for line in artist.get_text().splitlines():
+            if not is_math_text(line):
+                continue
+            try:
+                _MATHTEXT_PARSER.parse(line, prop=artist.get_fontproperties())
+            except ValueError:
+                artist.set_parse_math(False)
+                break
+
+
+def _draw_legend(ax: Axes, *args, **kwargs):
+    legend = ax.legend(*args, **kwargs)
+    _show_invalid_math_as_text(legend.get_title(), *legend.get_texts())
+    return legend
 
 
 def render_panel_with_figure_background(
@@ -269,6 +300,7 @@ def render_panel(ax: Axes, panel: Panel, figure: GnoviFigure | None = None, *, d
     ax.set_title(panel.title, fontsize=title_size)
     ax.set_xlabel(panel.xlabel, fontsize=label_size)
     ax.set_ylabel(panel.ylabel, fontsize=label_size)
+    _show_invalid_math_as_text(ax.title, ax.xaxis.label, ax.yaxis.label)
 
     ax.set_xscale(panel.xscale)
     ax.set_yscale(panel.yscale)
@@ -360,14 +392,14 @@ def render_panel(ax: Axes, panel: Panel, figure: GnoviFigure | None = None, *, d
     if panel.legend_visible:
         handles, _labels = ax.get_legend_handles_labels()
         if handles:
-            ax.legend(**_legend_kwargs(panel, figure))
+            _draw_legend(ax, **_legend_kwargs(panel, figure))
     else:
         legend = ax.get_legend()
         if legend is not None:
             legend.remove()
 
     if panel.panel_label and figure is not None and figure.panel_labels_visible:
-        ax.text(
+        label = ax.text(
             0.02,
             0.98,
             panel.panel_label,
@@ -376,6 +408,7 @@ def render_panel(ax: Axes, panel: Panel, figure: GnoviFigure | None = None, *, d
             va="top",
             fontweight="bold",
         )
+        _show_invalid_math_as_text(label)
 
     _apply_chrome(ax, dark_mode)
 
@@ -409,6 +442,7 @@ def render_panel_3d(ax, panel: Panel3D, figure: GnoviFigure | None = None, *, da
     ax.set_xlabel(panel.x_label, fontsize=label_size)
     ax.set_ylabel(panel.y_label, fontsize=label_size)
     ax.set_zlabel(panel.z_label, fontsize=label_size)
+    _show_invalid_math_as_text(ax.title, ax.xaxis.label, ax.yaxis.label, ax.zaxis.label)
 
     if panel.xlim is not None:
         ax.set_xlim(*panel.xlim)
@@ -490,7 +524,8 @@ def render_panel_3d(ax, panel: Panel3D, figure: GnoviFigure | None = None, *, da
     if panel.legend_visible:
         handles, _labels = ax.get_legend_handles_labels()
         if handles:
-            ax.legend(
+            _draw_legend(
+                ax,
                 loc=panel.legend_loc,
                 ncols=max(1, panel.legend_ncol),
                 frameon=panel.legend_frameon,
@@ -502,7 +537,7 @@ def render_panel_3d(ax, panel: Panel3D, figure: GnoviFigure | None = None, *, da
             legend.remove()
 
     if panel.panel_label and figure is not None and figure.panel_labels_visible:
-        ax.text2D(
+        label = ax.text2D(
             0.02,
             0.98,
             panel.panel_label,
@@ -511,6 +546,7 @@ def render_panel_3d(ax, panel: Panel3D, figure: GnoviFigure | None = None, *, da
             va="top",
             fontweight="bold",
         )
+        _show_invalid_math_as_text(label)
 
     _apply_chrome_3d(ax, panel, dark_mode)
 
@@ -745,7 +781,7 @@ def _reset_panel_legend_to_configured(ax: Axes, panel: Panel, figure: GnoviFigur
     if existing is not None:
         existing.remove()
     handles, labels = ax.get_legend_handles_labels()
-    ax.legend(handles, labels, **_legend_kwargs(panel, figure))
+    _draw_legend(ax, handles, labels, **_legend_kwargs(panel, figure))
     _apply_chrome(ax, dark_mode)
 
 
@@ -759,7 +795,7 @@ def _shrink_panel_legend_to_fit(ax: Axes, panel: Panel, figure: GnoviFigure, can
         handles, labels = ax.get_legend_handles_labels()
         kwargs = _legend_kwargs(panel, figure, fontsize=fontsize)
         kwargs.update(_LEGEND_FIT_TIGHT_SPACING)
-        legend = ax.legend(handles, labels, **kwargs)
+        legend = _draw_legend(ax, handles, labels, **kwargs)
         legend._gnovi_legend_fit_shrunk = True  # see fit_panel_legends_to_axes
         _apply_chrome(ax, dark_mode)  # re-color the recreated legend artist
 
